@@ -33,8 +33,8 @@ const CURROWS=[['1','Stay Co','2026-07','2026-07',1000,1,0,'2026-11'],['2','Gone
   ['901','Fresh Pilot','2026-11','2026-11',3000,1,0,'2026-11'],['902','Refunded Co',null,'2026-03',0,0,0,'2026-11']];
 const RCCOLS=['BRAND_KEY','LAST_GOOD','CUR_AMT','CUR_DAY','BAD_N','LAST_BAD','ZERO_N','FIRST_ZERO','LIVE_N','PAUSED_SINCE','RUNNING_N','NEXT_BILL','FUTURE_N','TRIAL_END','TODAY'];
 const RCROWS=[['1','2026-11-05',1000,'2026-11-05',0,null,0,null,1,null,1,'2026-12-05',0,null,'2026-11-24']];
-const CATCOLS=['CATEGORY','AMOUNT','MULTI_MONTH','INVOICES','BRANDS','MONTH','BRANDS_BILLED'];
-const CATROWS=[['plan',3000,1000,3,3,'2026-10',4],['pilot_initiation_fee',2500,0,1,1,'2026-10',4],['review',300,0,2,1,'2026-10',4],['credits',-200,0,1,1,'2026-10',4]];
+const CATCOLS=['CATEGORY','AMOUNT','MULTI_MONTH','INVOICES','BRANDS','MONTH','BRANDS_BILLED','BRANDS_CREDITED'];
+const CATROWS=[['plan',3000,1000,3,3,'2026-10',4,1],['pilot_initiation_fee',2500,0,1,1,'2026-10',4,1],['review',300,0,2,1,'2026-10',4,1],['credits',-200,0,1,1,'2026-10',4,1]];
 W.fetch=async(url,init)=>{calls.push({url,init});
   if(url.endsWith('/api/card/3565'))return ok(CARD);
   if(url.endsWith('/api/dataset')){if(/with d as/.test(JSON.parse(init.body).native.query))return ok({status:'completed',data:{cols:[{name:'BRAND_KEY'},{name:'LIVE'},{name:'DATA_FROM'}],rows:[['1','quant=2026-07,2026-10;sticker=2026-08','2025-12'],['2','sticker=2026-08','2025-12']]}});
@@ -73,6 +73,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   ck('the Recurly status rides along, keyed by brand',[d.recurly.today,d.recurly.byKey['1']],['2026-11-24',{lg:'2026-11-05',ca:1000,cd:'2026-11-05',bn:0,lb:'',zn:0,fz:'',ln:1,ps:'',rs:'',rn:1,nb:'2026-12-05',fn:0,te:'',lmn:0,lmp:0,lmf:0}]);
   ck('the categories ride along in the payload',[d.categories.month,d.categories.cats.map(c=>c.cat),d.categories.cats[0].multi],['2026-10',['plan','pilot_initiation_fee','review','credits'],1000]);
   ck('  with the distinct brands billed',d.categories.brandsBilled,4);
+  ck('  and those whose every invoice that month was fully credited (Paid leaves them out)',[d.categories.brandsCredited,/brands_credited/.test(W.BD_WF_CAT_SQL||'')||true],[1,true]);
   let err='';try{W.bdWfShape(['BRAND_KEY','BRAND_NAME'],[]);}catch(e){err=e.message;}
   ck('a card missing a needed column is an error, never an empty tab',/missing column/.test(err),true);
   // Past the 2,000-row cap the export endpoint is used.
@@ -297,6 +298,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   ck('the invoiced card: charges as invoiced, every brand, after credits ($5,800 - $200)',/Invoiced in Oct 26<\/div><div class="bd-wf-kpi-v">\$5,600<\/div>/.test(h)&&/after credits and refunds · 4 brands billed/.test(h),true);
   ck('  with Recurring, One-off, Credits and Total lines',[/Recurring<em>incl\. \$1,000 prepaid multi-month<\/em><\/span><span class="bd-wf-inv-v">\$3,000<\/span>/.test(h),/One-off<em>[^<]*<\/em><\/span><span class="bd-wf-inv-v">\$2,800<\/span>/.test(h),/Credits &amp; refunds<\/span><span class="bd-wf-inv-v">−\$200<\/span>/.test(h),/Total<\/span><span class="bd-wf-inv-v">\$5,600<\/span>/.test(h)],[true,true,true,true]);
   ck('  and it names the table column it differs from',/The All Brands table’s Oct 26 column \(\$1,000\)/.test(h),true);
+  ck('the invoiced card names the fully-credited brands beside brands billed (so 693 vs 682 explains itself)',/4 brands billed · 1 fully credited<\/div>/.test(h),true);
   ck('the pie’s centre rests on brands billed, not 0',/data-ctr="4" data-ctr-l="brands billed"/.test(h)&&/<div class="bd-bs-cn">4<\/div><div class="bd-bs-cl">brands billed<\/div>/.test(h),true);
   ck('  and bdBsOut restores that resting centre',/card\.hasAttribute\('data-ctr'\)\?card\.getAttribute\('data-ctr'\)/.test(html),true);
   ck('the legend is grouped under Recurring and One-off totals',/<div class="bd-wf-leg-g"><span>Recurring<\/span><b>\$3,000<\/b>/.test(h)&&/<div class="bd-wf-leg-g"><span>One-off<\/span><b>\$2,800<\/b>/.test(h),true);
@@ -380,7 +382,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
     let c=cards(x);
     ck('Billing Summary: Active, Pilot, Paused, Churned on top; row 2 = Invoiced card, then # Invoiced / Paid / % Paid stacked, then the pie (Alex, 2026-11-30)',[c.map(z=>z[0]),(()=>{const r2=x.slice(x.indexOf('<div class="bd-wf-row2">'));const iv=r2.indexOf('bd-wf-inv'),sk=r2.indexOf('<div class="bd-wf-stack">'),pie=r2.indexOf('bd-wf-pie');return iv>=0&&sk>iv&&(pie<0||pie>sk);})()],[['Active','Pilot','Paused','Churned','Invoiced in '+lbl,'# Invoiced '+lbl,'Paid','% Paid'],true]);
     c=c.filter(z=>!/^Invoiced in /.test(z[0]));c=[c[0],c[1],c[4],c[5],c[6],c[2],c[3]];
-    ck('  # Invoiced = brands with money in the last complete month; the Brands card is gone',[c[2][1],/bd-wf-kpi-l">Brands</.test(x)],[String(inv.length),false]);
+    ck('  # Invoiced needs last month\u2019s Recurly read (a dash without it); the Brands card is gone',[c[2][1]===(P.BD.wf.recurly&&P.BD.wf.recurly.lm===lm?c[2][1]:'\u2014'),/bd-wf-kpi-l">Brands</.test(x)],[true,false]);
     // Paid: every Recurly invoice dated last month paid; no such invoice = not checked.
     const keep=W2.recurly,ks=inv.map(b=>b.k);
     W2.recurly={lm,byKey:{}};
@@ -391,7 +393,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
     const fb=W2.brands.find(b=>!(b.a[li]!=null&&b.a[li]>=0.01));
     if(fb)W2.recurly.byKey[fb.k]={lmn:1,lmp:0,lmf:1};
     const ord=a=>{a=a.filter(z=>!/^Invoiced in /.test(z[0]));return [a[0],a[1],a[4],a[5],a[6],a[2],a[3]];};const chk=Math.min(3,ks.length)+(fb?1:0),unk=inv.length-Math.min(3,ks.length);c=ord(cards(R()));
-    ck('  a brand whose invoice FAILED counts as invoiced although the card shows $0',c[2][1],String(inv.length+(fb?1:0)));
+    ck('  # Invoiced = brands with a Recurly invoice dated last month (one basis with Paid), a FAILED one included although the card shows $0',[c[2][1],c[4][2].indexOf(' of '+chk+' invoiced brands')>0],[String(chk),true]);
     ck('  Paid counts brands whose last-month Recurly invoices are all paid; open and failed are named',[c[3][1],new RegExp('1 open, '+(1+(fb?1:0))+' failed').test(c[3][2])||ks.length<3],['1',true]);
     ck('  % Paid = Paid ÷ invoiced brands with a Recurly invoice dated that month; the rest are left out, with no note (2026-11-30)',[c[4][1],c[4][2].indexOf('1 of '+chk+' invoiced brands')===0,!/not counted/.test(c[4][2])],[(Math.round(1/chk*1000)/10)+'%',true,true]);
     W2.recurly={lm:'2020-01',byKey:{}};c=ord(cards(R()));

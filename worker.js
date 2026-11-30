@@ -3844,7 +3844,7 @@ async function metabaseCheck(env) {
 // card reads Snowflake copies refreshed a few times a day; a run takes a while);
 // Refresh skips the cache.
 const BD_WF_CARD = 3565;
-const BD_WF_KV = 'bd_waterfall_v6';   // v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan; v6: recurly last-month paid (lmn/lmp)
+const BD_WF_KV = 'bd_waterfall_v7';   // v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan; v6: recurly last-month paid (lmn/lmp); v7: categories.brandsCredited
 const BD_WF_TTL_SEC = 1800;
 // The card's month columns are named "'2024-01'" (quotes included) by its PIVOT.
 const BD_WF_MONTH_RE = /^'?(\d{4}-\d{2})'?$/;
@@ -3966,7 +3966,8 @@ const BD_WF_TEST_KEYS = ['rxlziytlif4qv', 'rxokqgqoyd19v', 'rxpytyohbbitw', 'rxo
 const BD_WF_CAT_SQL = `
 with base as (
   select il.category, i.id as invoice_id, ab.brand_key, i.type,
-    l.amount + coalesce(l.tax, 0) as amount, round(il.service_months) as months, il.type as line_type
+    l.amount + coalesce(l.tax, 0) as amount, round(il.service_months) as months, il.type as line_type,
+    coalesce(il.is_fully_credited, false) as fc
   from analytics_production.intermediate.int_recurly_line_items il
   join analytics_production.staging.stg_recurly_line_items l on l.id = il.line_item_id
   join analytics_production.staging.stg_recurly_invoices i on i.id = il.invoice_id
@@ -3980,7 +3981,12 @@ select iff(type = 'credit', 'credits', category) as category,
   round(sum(iff(months >= 2, amount, 0)), 2) as multi_month,
   count(distinct invoice_id) as invoices, count(distinct brand_key) as brands,
   to_char(dateadd(month, -1, date_trunc('month', current_date)), 'YYYY-MM') as month,
-  (select count(distinct brand_key) from base where type <> 'credit' and line_type = 'charge' and amount > 0) as brands_billed
+  (select count(distinct brand_key) from base where type <> 'credit' and line_type = 'charge' and amount > 0) as brands_billed,
+  -- Billed brands whose every invoice that month was fully credited back (Alex, 2026-11-30:
+  -- why 693 billed vs 682 in Paid); Paid's denominator leaves them out.
+  (select count(*) from (select brand_key, max(iff(amt > 0 and not all_fc, 1, 0)) good, max(iff(amt > 0, 1, 0)) billed
+     from (select brand_key, invoice_id, sum(amount) amt, booland_agg(fc) all_fc from base where type <> 'credit' and line_type = 'charge' group by 1, 2)
+     group by 1) where billed = 1 and good = 0) as brands_credited
 from base
 where type = 'credit' or line_type = 'charge'
 group by 1
@@ -3988,7 +3994,7 @@ order by 2 desc`;
 async function bdWfCategories(env) {
   const rows = await mbQuery(env, BD_WF_CAT_SQL);
   const n = (v) => Math.round((Number(v) || 0) * 100) / 100;
-  return { month: rows.length ? String(rows[0].MONTH || '') : '', brandsBilled: rows.length ? Number(rows[0].BRANDS_BILLED) || 0 : 0, cats: rows.map(r => ({ cat: String(r.CATEGORY || 'other'), amount: n(r.AMOUNT), multi: n(r.MULTI_MONTH), invoices: Number(r.INVOICES) || 0, brands: Number(r.BRANDS) || 0 })) };
+  return { month: rows.length ? String(rows[0].MONTH || '') : '', brandsBilled: rows.length ? Number(rows[0].BRANDS_BILLED) || 0 : 0, brandsCredited: rows.length ? Number(rows[0].BRANDS_CREDITED) || 0 : 0, cats: rows.map(r => ({ cat: String(r.CATEGORY || 'other'), amount: n(r.AMOUNT), multi: n(r.MULTI_MONTH), invoices: Number(r.INVOICES) || 0, brands: Number(r.BRANDS) || 0 })) };
 }
 // Billing tab, "Active but not invoiced" (Alex, 2026-11-24): the card's
 // complete months net credits off and stop at last month, so a brand invoiced

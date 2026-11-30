@@ -1728,7 +1728,7 @@ function _bdWfInvRow(wf,lastInv,now,unfiltered,mid){
   var mo=_bdWfLbl(c.month||now),net=mix.total+mix.credits,pc=function(v){return mix.total?Math.round(v/mix.total*100)+'%':'';};
   var line=function(cls,l,v,sub,p){return '<div class="bd-wf-inv-l '+cls+'"><span class="bd-wf-inv-k">'+l+(sub?'<em>'+sub+'</em>':'')+'</span><span class="bd-wf-inv-v">'+v+'</span><span class="bd-wf-inv-p">'+(p||'')+'</span></div>';};
   var card='<div class="bd-wf-kpi bd-wf-inv" style="--acc:#16A34A"><div class="bd-wf-kpi-l">Invoiced in '+mo+'</div><div class="bd-wf-kpi-v">'+f$(net)+'</div>'
-    +'<div class="bd-wf-kpi-s">Charges as invoiced, every brand, after credits and refunds · '+(c.brandsBilled||0).toLocaleString()+' brands billed</div>'
+    +'<div class="bd-wf-kpi-s">Charges as invoiced, every brand, after credits and refunds · '+(c.brandsBilled||0).toLocaleString()+' brands billed'+(c.brandsCredited?' \u00b7 '+c.brandsCredited.toLocaleString()+' fully credited':'')+'</div>'
     +'<div class="bd-wf-inv-t">'
     +line('rec','Recurring',f$(mix.rec),mix.prepaid?'incl. '+f$(mix.prepaid)+' prepaid multi-month':'',pc(mix.rec))
     +line('one','One-off',f$(mix.oneOff),'pilot fees, reviews, analyses, first-month traffic',pc(mix.oneOff))
@@ -1975,23 +1975,20 @@ function _bdWfRender(){
   // Top row (Alex, 2026-11-30): Active, Pilot, Paused, Churned; # Invoiced Last Month, Paid
   // and % Paid stack in row 2 between the Invoiced card and the category pie. The Brands and Possible abnormalities cards are gone (the flags stay
   // in the filter bar).
-  //  # Invoiced Last Month = brands with money in the last complete month (the card's net,
-  //    >= $0.01, the row-2 Invoiced card's rule).
-  //  Paid = of those, brands whose Recurly charge invoices DATED that month are all paid
-  //    (worker bdWfRecurly lmn/lmp). A brand with no Recurly invoice dated in the month
-  //    (bill.com, or a month spread from an earlier multi-month invoice) has no paid state:
-  //    left out of % Paid (not named on the card: Alex, 2026-11-30).
-  //  % Paid = Paid / those invoiced last month that have a Recurly invoice dated in it.
+  //  # Invoiced Last Month = brands with a Recurly charge invoice dated that month that was
+  //    not fully credited back, failed ones included (worker bdWfRecurly lmn). One basis for
+  //    all three cards (Alex, 2026-11-30): # Invoiced -> Paid -> % Paid read straight down, and
+  //    the Invoiced card's "N brands billed" differs only by the fully-credited brands it names.
+  //    bill.com-only brands and months spread from an earlier prepaid invoice are not in it.
+  //  Paid = of those, brands whose invoices dated that month are all paid.
+  //  % Paid = Paid / # Invoiced.
   var _rcW=wf.recurly&&!wf.recurly.error&&wf.recurly.byKey&&wf.recurly.lm===now?wf.recurly.byKey:null;
-  // Plus any brand with a Recurly charge invoice dated that month, FAILED ones included
-  // (Alex, 2026-11-30): the card shows $0 for a month whose invoice failed, so those
-  // brands would otherwise never reach Paid's denominator (13 in Oct 2026).
-  var invLM=list.filter(function(b){var v=b.a[nLM];return (v!=null&&v>=0.01)||!!(_rcW&&_rcW[b.k]&&_rcW[b.k].lmn);});
+  var invLM=_rcW?list.filter(function(b){var r=_rcW[b.k];return !!(r&&r.lmn);}):[];
   var nPaid=0,nChk=0,nOpen=0,nFail=0;
-  if(_rcW)invLM.forEach(function(b){var r=_rcW[b.k];if(!r||!r.lmn)return;nChk++;if(r.lmp>=r.lmn)nPaid++;else if(r.lmf)nFail++;else nOpen++;});
+  invLM.forEach(function(b){var r=_rcW[b.k];nChk++;if(r.lmp>=r.lmn)nPaid++;else if(r.lmf)nFail++;else nOpen++;});
   // These three sit stacked in row 2, between the Invoiced card and the category pie (Alex, 2026-11-30).
   var paidStack='<div class="bd-wf-stack">'
-    +kpi('#72A4BF','# Invoiced '+_bdWfLbl(now),invLM.length.toLocaleString(),'brands with an invoice in '+_bdWfLbl(now)+', failed ones included'+(list.length!==all.length?' (filtered)':''))
+    +kpi('#72A4BF','# Invoiced '+_bdWfLbl(now),_rcW?invLM.length.toLocaleString():'\u2014',_rcW?'brands with a Recurly invoice dated '+_bdWfLbl(now)+', failed ones included':'Recurly could not be read'+(list.length!==all.length?' (filtered)':''))
     +kpi('#14B8A6','Paid',_rcW?nPaid.toLocaleString():'\u2014',_rcW?'every '+_bdWfLbl(now)+' Recurly invoice paid'+(nOpen||nFail?' \u00b7 '+nOpen+' open, '+nFail+' failed':''):'Recurly could not be read')
     +kpi('#0EA5E9','% Paid',_rcW&&nChk?(Math.round(nPaid/nChk*1000)/10)+'%':'\u2014',_rcW?nPaid.toLocaleString()+' of '+nChk.toLocaleString()+' invoiced brands':'')
     +'</div>';
