@@ -70,7 +70,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   ck('  Refresh (fresh) runs the card again',calls.length,6);
   ck('this month so far rides along per brand',[d.current.m,d.current.byKey['901'],d.current.byKey['902'].fg],['2026-11',{v:3000,n:'Fresh Pilot',fg:'2026-11',fa:'2026-11',live:1,pilot:0,plan:0,disc:0},'']);
   ck('the widget types ride along per brand, gpt variants folded',[d.widgets.from,d.widgets.byKey['1'],d.widgets.byKey['2']],['2025-12',{quant:['2026-07','2026-10'],sticker:['2026-08']},{sticker:['2026-08']}]);
-  ck('the Recurly status rides along, keyed by brand',[d.recurly.today,d.recurly.byKey['1']],['2026-11-24',{lg:'2026-11-05',ca:1000,cd:'2026-11-05',bn:0,lb:'',zn:0,fz:'',ln:1,ps:'',rs:'',rn:1,nb:'2026-12-05',fn:0,te:''}]);
+  ck('the Recurly status rides along, keyed by brand',[d.recurly.today,d.recurly.byKey['1']],['2026-11-24',{lg:'2026-11-05',ca:1000,cd:'2026-11-05',bn:0,lb:'',zn:0,fz:'',ln:1,ps:'',rs:'',rn:1,nb:'2026-12-05',fn:0,te:'',lmn:0,lmp:0,lmf:0}]);
   ck('the categories ride along in the payload',[d.categories.month,d.categories.cats.map(c=>c.cat),d.categories.cats[0].multi],['2026-10',['plan','pilot_initiation_fee','review','credits'],1000]);
   ck('  with the distinct brands billed',d.categories.brandsBilled,4);
   let err='';try{W.bdWfShape(['BRAND_KEY','BRAND_NAME'],[]);}catch(e){err=e.message;}
@@ -211,7 +211,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    ck('  two tiers ticked = either one',/<td class="rw-c">Jul 26<\/td><td class="rw-n">2<\/td>/.test(g3),true);
    P.bdWfW2TierClear();
    // One selection shown twice (Alex, 2026-11-27): the top bar's toggles filter W1 + W2 and mirror W2's row.
-   const top=x=>(x.match(/<div class="bd-wf-frows">[\s\S]*?(?=<\/section>)/)||[''])[0],w1n=x=>+((x.match(/bd-wf-kpi-l">Brands<\/div><div class="bd-wf-kpi-v">([\d,]+)/)||[])[1]||'0').replace(/,/g,'');
+   const top=x=>(x.match(/<div class="bd-wf-frows">[\s\S]*?(?=<\/section>)/)||[''])[0],w1n=x=>['Active','Paused','Churned'].reduce((s,l)=>s+ +((x.match(new RegExp('bd-wf-kpi-l">'+l+'</div><div class="bd-wf-kpi-v">([\\d,]+)'))||[])[1]||'0').replace(/,/g,''),0);
    h=R();const all0=w1n(h);
    ck('  top bar: Web Traffic Tier is toggles (no dropdown), with counts',[/<label>Web Traffic Tier<select/.test(top(h)),/onclick="bdWfTierTopAt\(\d+\)"[^>]*>0-10K <span[^>]*>\d+<\/span>/.test(top(h))],[false,true]);
    const ti=P._bdWfTierTopOpts.indexOf('0-10K');P.bdWfTierTopAt(ti);h=R();g3=h.slice(h.indexOf('id="bd-sec-wf2"'));
@@ -225,7 +225,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    ck('  a ticked tier shows Reset filters; Reset clears it',[/onclick="bdWfReset\(\)"/.test(top(h)),(P.bdWfReset(),P._bdWfW2Tier.length)],[true,0]);
    jul.forEach((b,i)=>Object.assign(b,keep[i]));}
   // First Month range (Alex, 2026-11-27): the last top-bar row; narrows W1 and W2.
-  {const top=x=>(x.match(/<div class="bd-wf-frows">[\s\S]*?(?=<\/section>)/)||[''])[0],w1n=x=>+((x.match(/bd-wf-kpi-l">Brands<\/div><div class="bd-wf-kpi-v">([\d,]+)/)||[])[1]||'0').replace(/,/g,'');
+  {const top=x=>(x.match(/<div class="bd-wf-frows">[\s\S]*?(?=<\/section>)/)||[''])[0],w1n=x=>['Active','Paused','Churned'].reduce((s,l)=>s+ +((x.match(new RegExp('bd-wf-kpi-l">'+l+'</div><div class="bd-wf-kpi-v">([\\d,]+)'))||[])[1]||'0').replace(/,/g,''),0);
    P.bdWfReset();let h=R();const n0=w1n(h),fms=[...new Set(P.BD.wf.brands.map(b=>b.fm))].sort(),mid=fms[Math.floor(fms.length/2)];
    const last=x=>{const t=top(x);return t.slice(t.lastIndexOf('<div class="bd-wf-bar">'));};
    ck('First Month: From / To month selects (Earliest / Latest) on the last row, with Reset at its end',[/<label>First Month<select aria-label="First Month from"[^>]*><option value="">Earliest<\/option>/.test(last(h)),/aria-label="First Month to"[^>]*><option value="">Latest/.test(last(h)),/<option value="[\d-]+">[A-Z][a-z]{2} \d\d \(\d+\)<\/option>/.test(last(h))],[true,true,true]);
@@ -375,7 +375,24 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    ck('W1 has a "Nov 26 so far" column with its totals',/>Nov 26 so far<\/th>/.test(x)&&/<td class="m cur">2<\/td>/.test(x)&&/<td class="m cur">4,000<\/td>/.test(x),true);
    const rowOf2=n=>{let i=x.indexOf('">'+n);if(i<0)return '';i=x.lastIndexOf('<tr',i);return x.slice(i,x.indexOf('</tr>',i));};
    ck('  the new brand’s row: badge, blank months, this month’s amount',/New this month<\/span>/.test(rowOf2('Fresh Pilot'))&&/<td class="m cur">3,000<\/td>/.test(rowOf2('Fresh Pilot')),true);
-   ck('  the KPI counts the new brands',/every brand ever invoiced · 1 new in Nov 26/.test(x),true);
+   {const cards=h0=>[...h0.slice(h0.indexOf('<div class="bd-wf-kpis">'),h0.indexOf('class="bd-wf-pie')).matchAll(/bd-wf-kpi-l">([^<]+)<\/div><div class="bd-wf-kpi-v">([^<]+)<\/div>(?:<div class="bd-wf-kpi-s">([^<]*)<\/div>)?/g)].map(m=>[m[1],m[2],m[3]||'']);
+    const W2=P.BD.wf,lm=W2.months[W2.months.length-1],li=W2.months.length-1,lbl=P._bdWfLbl(lm),inv=W2.brands.filter(b=>b.a[li]!=null&&b.a[li]>=0.01);
+    let c=cards(x);
+    ck('Billing Summary: Active, Pilot, Paused, Churned on top; row 2 = Invoiced card, then # Invoiced / Paid / % Paid stacked, then the pie (Alex, 2026-11-30)',[c.map(z=>z[0]),(()=>{const r2=x.slice(x.indexOf('<div class="bd-wf-row2">'));const iv=r2.indexOf('bd-wf-inv'),sk=r2.indexOf('<div class="bd-wf-stack">'),pie=r2.indexOf('bd-wf-pie');return iv>=0&&sk>iv&&(pie<0||pie>sk);})()],[['Active','Pilot','Paused','Churned','Invoiced in '+lbl,'# Invoiced '+lbl,'Paid','% Paid'],true]);
+    c=c.filter(z=>!/^Invoiced in /.test(z[0]));c=[c[0],c[1],c[4],c[5],c[6],c[2],c[3]];
+    ck('  # Invoiced = brands with money in the last complete month; the Brands card is gone',[c[2][1],/bd-wf-kpi-l">Brands</.test(x)],[String(inv.length),false]);
+    // Paid: every Recurly invoice dated last month paid; no such invoice = not checked.
+    const keep=W2.recurly,ks=inv.map(b=>b.k);
+    W2.recurly={lm,byKey:{}};
+    if(ks[0])W2.recurly.byKey[ks[0]]={lmn:2,lmp:2,lmf:0};
+    if(ks[1])W2.recurly.byKey[ks[1]]={lmn:1,lmp:0,lmf:1};
+    if(ks[2])W2.recurly.byKey[ks[2]]={lmn:1,lmp:0,lmf:0};
+    const ord=a=>{a=a.filter(z=>!/^Invoiced in /.test(z[0]));return [a[0],a[1],a[4],a[5],a[6],a[2],a[3]];};const chk=Math.min(3,ks.length),unk=inv.length-chk;c=ord(cards(R()));
+    ck('  Paid counts brands whose last-month Recurly invoices are all paid; open and failed are named',[c[3][1],/1 open, 1 failed/.test(c[3][2])||ks.length<3],['1',true]);
+    ck('  % Paid = Paid ÷ invoiced brands with a Recurly invoice dated that month; the rest are named, not counted',[c[4][1],c[4][2].indexOf('1 of '+chk+' invoiced brands')===0,!unk||c[4][2].indexOf(unk+' with no Recurly invoice dated '+lbl+' not counted')>0],[(Math.round(1/chk*1000)/10)+'%',true,true]);
+    W2.recurly={lm:'2020-01',byKey:{}};c=ord(cards(R()));
+    ck('  a Recurly read for another month never shows as a paid count',[c[3][1],c[4][1]],['—','—']);
+    W2.recurly=keep;}
    {const last=W.months[W.months.length-1],m=x.match(/(\d+) not invoiced in 2\+ months/),want=W.brands.filter(b=>!b.x&&!P._bdWfChurned(b)&&(!b.li||P._bdWfDiff(b.li,last)>=2)).length;
     ck('  "not invoiced in 2+ months" leaves out brands not in the card yet (new this month has no last-invoiced month)',[m?+m[1]:0,W.brands.some(b=>b.x==='new'&&!P._bdWfChurned(b))],[want,true]);}
    P.bdWfSortBy('m:cur');x=R();

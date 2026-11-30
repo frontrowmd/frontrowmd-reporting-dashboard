@@ -3844,7 +3844,7 @@ async function metabaseCheck(env) {
 // card reads Snowflake copies refreshed a few times a day; a run takes a while);
 // Refresh skips the cache.
 const BD_WF_CARD = 3565;
-const BD_WF_KV = 'bd_waterfall_v5';   // v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan
+const BD_WF_KV = 'bd_waterfall_v6';   // v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan; v6: recurly last-month paid (lmn/lmp)
 const BD_WF_TTL_SEC = 1800;
 // The card's month columns are named "'2024-01'" (quotes included) by its PIVOT.
 const BD_WF_MONTH_RE = /^'?(\d{4}-\d{2})'?$/;
@@ -4017,7 +4017,12 @@ ib as (
     count_if(amt > 0 and (state = 'failed' or all_fc)) bad_n,
     max(iff(amt > 0 and (state = 'failed' or all_fc), d, null)) last_bad,
     count_if(amt = 0) zero_n,
-    min(iff(amt = 0, d, null)) first_zero
+    min(iff(amt = 0, d, null)) first_zero,
+    -- Billing Summary Paid / % Paid (Alex, 2026-11-30): last month's charge invoices
+    -- (>$0, not fully credited, not voided) and how many are paid, failed or still open.
+    count_if(d >= dateadd(month, -1, (select m from cm)) and d < (select m from cm) and amt > 0 and not all_fc) lm_n,
+    count_if(d >= dateadd(month, -1, (select m from cm)) and d < (select m from cm) and amt > 0 and not all_fc and state = 'paid') lm_paid,
+    count_if(d >= dateadd(month, -1, (select m from cm)) and d < (select m from cm) and amt > 0 and not all_fc and state = 'failed') lm_failed
   from inv group by 1
 ),
 sb as (
@@ -4039,6 +4044,8 @@ select coalesce(ib.brand_key, sb.brand_key) as brand_key,
   ib.zero_n, to_char(ib.first_zero, 'YYYY-MM-DD') first_zero,
   coalesce(sb.live_n, 0) live_n, to_char(sb.paused_since, 'YYYY-MM-DD') paused_since, to_char(sb.resumes, 'YYYY-MM-DD') resumes, coalesce(sb.running_n, 0) running_n,
   to_char(sb.next_bill, 'YYYY-MM-DD') next_bill, coalesce(sb.future_n, 0) future_n, to_char(sb.trial_end, 'YYYY-MM-DD') trial_end,
+  coalesce(ib.lm_n, 0) lm_n, coalesce(ib.lm_paid, 0) lm_paid, coalesce(ib.lm_failed, 0) lm_failed,
+  to_char(dateadd(month, -1, date_trunc('month', current_date)), 'YYYY-MM') lm,
   to_char(current_date, 'YYYY-MM-DD') today
 from ib full outer join sb on sb.brand_key = ib.brand_key`;
 async function bdWfRecurly(env) {
@@ -4047,8 +4054,9 @@ async function bdWfRecurly(env) {
   const by = {};
   rows.forEach(r => { const k = t(r.BRAND_KEY); if (!k) return;
     by[k] = { lg: t(r.LAST_GOOD), ca: Math.round(n(r.CUR_AMT) * 100) / 100, cd: t(r.CUR_DAY), bn: n(r.BAD_N), lb: t(r.LAST_BAD), zn: n(r.ZERO_N), fz: t(r.FIRST_ZERO),
-      ln: n(r.LIVE_N), ps: t(r.PAUSED_SINCE), rs: t(r.RESUMES), rn: n(r.RUNNING_N), nb: t(r.NEXT_BILL), fn: n(r.FUTURE_N), te: t(r.TRIAL_END) }; });
-  return { today: rows.length ? t(rows[0].TODAY) : '', byKey: by };
+      ln: n(r.LIVE_N), ps: t(r.PAUSED_SINCE), rs: t(r.RESUMES), rn: n(r.RUNNING_N), nb: t(r.NEXT_BILL), fn: n(r.FUTURE_N), te: t(r.TRIAL_END),
+      lmn: n(r.LM_N), lmp: n(r.LM_PAID), lmf: n(r.LM_FAILED) }; });
+  return { today: rows.length ? t(rows[0].TODAY) : '', lm: rows.length ? t(rows[0].LM) : '', byKey: by };
 }
 // Billing tab "Products Live at Churn" (Alex, 2026-11-24): per brand, each of
 // card 3565's four products (its CC/REVIEWS/CA/CAI_PRODUCTS widget groups:

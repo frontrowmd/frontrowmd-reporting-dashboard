@@ -370,13 +370,15 @@ circle.bd-bs-sl{stroke-width:28}
 .stbl.stbl-matrix thead tr th:first-child{position:static;top:auto;left:auto;z-index:auto;box-shadow:none}
 .stbl.stbl-matrix tbody td:first-child{position:static;left:auto;z-index:auto;box-shadow:none}
 /* Churn Waterfall tab (Metabase card 3565) */
-.bd-wf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 12px}
+.bd-wf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:0 0 12px}
 .bd-wf-kpi{position:relative;background:linear-gradient(160deg,#172C45 0%,#0E1E31 100%);border-radius:12px;padding:14px 16px 13px 18px;box-shadow:0 4px 14px rgba(2,15,24,.16);overflow:hidden}
 .bd-wf-kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--acc,#72A4BF)}
 .bd-wf-kpi-l{font-size:10px;font-weight:700;color:rgba(255,255,255,.62);text-transform:uppercase;letter-spacing:.06em}
 .bd-wf-kpi-v{font-family:var(--font-h);font-size:28px;font-weight:700;color:#fff;margin-top:3px;line-height:1.1}
 .bd-wf-kpi-s{font-size:10.5px;color:rgba(255,255,255,.6);margin-top:3px}
-.bd-wf-row2{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:12px;margin:0 0 14px;align-items:stretch}
+.bd-wf-row2{display:grid;grid-template-columns:minmax(300px,380px) minmax(200px,250px) minmax(0,1fr);gap:12px;margin:0 0 14px;align-items:stretch}
+.bd-wf-stack{display:flex;flex-direction:column;gap:12px}
+.bd-wf-stack .bd-wf-kpi{flex:1;display:flex;flex-direction:column;justify-content:center}
 .bd-wf-inv{padding:18px 20px}
 .bd-wf-inv .bd-wf-kpi-v{font-size:34px}
 .bd-wf-inv-t{margin-top:14px;border-top:1px solid rgba(255,255,255,.14)}
@@ -397,7 +399,7 @@ circle.bd-bs-sl{stroke-width:28}
 .bd-wf-leg-g b{font-family:var(--font-h);font-size:14px;color:var(--navy);text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
 .bd-wf-leg-g i{font-style:normal;text-align:right;font-weight:600}
 .bd-wf-leg .bd-wf-leg-r{grid-template-columns:10px minmax(150px,1fr) minmax(60px,120px) 84px 44px;padding:5px 8px}
-@media (max-width:1100px){.bd-wf-row2{grid-template-columns:1fr}.bd-wf-pie-b{grid-template-columns:1fr;justify-items:center}}
+@media (max-width:1100px){.bd-wf-row2{grid-template-columns:1fr}.bd-wf-stack{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.bd-wf-pie-b{grid-template-columns:1fr;justify-items:center}}
 .bd-wf-bar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;font-size:11px;color:var(--grey);margin:0 0 4px}
 .bd-wf-bar label{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 .bd-wf-bar select{font-family:var(--font-b);font-size:11px;padding:4px 7px;border:1px solid var(--border);border-radius:6px;color:var(--navy);background:#fff;text-transform:none;letter-spacing:0;font-weight:500;max-width:210px}
@@ -1715,12 +1717,13 @@ function _bdWfCatMix(cats){
 // charges as invoiced for every brand after credits and refunds, split into
 // Recurring and One-off with their totals; then the donut (brands billed in its
 // centre) and a legend grouped under the same two totals.
-function _bdWfInvRow(wf,lastInv,now,unfiltered){
+function _bdWfInvRow(wf,lastInv,now,unfiltered,mid){
+  mid=mid||'';
   var c=wf.categories,mix=(c&&!c.error&&c.cats&&c.cats.length)?_bdWfCatMix(c.cats):null;
   var tableNote='The All Brands table’s '+_bdWfLbl(now)+' column ('+f$(lastInv)+(unfiltered?'':', filtered brands')+') spreads prepaid multi-month plans over the months they cover and includes bill.com, so it reads differently.';
   if(!mix){
     return '<div class="bd-wf-row2"><div class="bd-wf-kpi bd-wf-inv" style="--acc:#16A34A"><div class="bd-wf-kpi-l">Invoiced in '+_bdWfLbl(now)+'</div><div class="bd-wf-kpi-v">'+f$(lastInv)+'</div>'
-      +'<div class="bd-wf-kpi-s">The category breakdown did not load'+(c&&c.error?' ('+_bdEsc(c.error)+')':'')+', so this is the All Brands table’s column: Recurly + bill.com, multi-month plans spread. Refresh to retry.</div></div></div>';
+      +'<div class="bd-wf-kpi-s">The category breakdown did not load'+(c&&c.error?' ('+_bdEsc(c.error)+')':'')+', so this is the All Brands table’s column: Recurly + bill.com, multi-month plans spread. Refresh to retry.</div></div>'+mid+'</div>';
   }
   var mo=_bdWfLbl(c.month||now),net=mix.total+mix.credits,pc=function(v){return mix.total?Math.round(v/mix.total*100)+'%':'';};
   var line=function(cls,l,v,sub,p){return '<div class="bd-wf-inv-l '+cls+'"><span class="bd-wf-inv-k">'+l+(sub?'<em>'+sub+'</em>':'')+'</span><span class="bd-wf-inv-v">'+v+'</span><span class="bd-wf-inv-p">'+(p||'')+'</span></div>';};
@@ -1732,7 +1735,7 @@ function _bdWfInvRow(wf,lastInv,now,unfiltered){
     +(mix.credits?line('cr','Credits &amp; refunds','−'+f$(-mix.credits),'',''):'')
     +line('tot','Total',f$(net),'','')+'</div>'
     +'<div class="bd-wf-inv-n">Recurly charges by invoice date. '+tableNote+(unfiltered?'':' Not narrowed by the filters.')+'</div></div>';
-  return '<div class="bd-wf-row2">'+card+_bdWfCatPie(mix,c)+'</div>';
+  return '<div class="bd-wf-row2">'+card+mid+_bdWfCatPie(mix,c)+'</div>';
 }
 function _bdWfCatPie(mix,c){
   var tot=mix.total;if(!tot)return '';
@@ -1969,12 +1972,33 @@ function _bdWfRender(){
   // Row 1: the brand counts, as dark cards with a coloured edge each (Alex,
   // 2026-11-24: "stand out more"). Row 2: last month's invoicing, and the pie.
   var kpi=function(acc,l,v,s){return '<div class="bd-wf-kpi" style="--acc:'+acc+'"><div class="bd-wf-kpi-l">'+l+'</div><div class="bd-wf-kpi-v">'+v+'</div>'+(s?'<div class="bd-wf-kpi-s">'+s+'</div>':'')+'</div>';};
-  h+='<div class="bd-wf-kpis">'+kpi('#72A4BF','Brands',list.length.toLocaleString(),(list.length!==all.length?'of '+all.length.toLocaleString()+' (filtered)':'every brand ever invoiced')+(function(){var nn=list.filter(function(b){return b.x==='new';}).length,nc=list.filter(function(b){return b.x==='credited'||b.x==='other';}).length;
-      return (nn?' \u00b7 '+nn+' new in '+_bdWfLbl(wf.curM):'')+(nc?' \u00b7 '+nc+' not in Metabase':'');})())
-    +kpi('#22C55E','Active',nAct.toLocaleString(),stale?stale+' not invoiced in 2+ months':'')+kpi('#EF4444','Churned',nCh.toLocaleString(),'dated by last invoice')
-    +kpi('#F59E0B','Paused',nPa.toLocaleString(),'counted as churned')+kpi('#8B5CF6','Pilot brands',nPil.toLocaleString(),'from their initiation-fee invoice')
-    +kpi('#F97316','Possible abnormalities',list.filter(function(b){return b._fl&&b._fl.length;}).length.toLocaleString(),'brands flagged · hover a row')+'</div>';
-  h+=_bdWfInvRow(wf,lastInv,now,list.length===all.length);
+  // Top row (Alex, 2026-11-30): Active, Pilot, Paused, Churned; # Invoiced Last Month, Paid
+  // and % Paid stack in row 2 between the Invoiced card and the category pie. The Brands and Possible abnormalities cards are gone (the flags stay
+  // in the filter bar).
+  //  # Invoiced Last Month = brands with money in the last complete month (the card's net,
+  //    >= $0.01, the row-2 Invoiced card's rule).
+  //  Paid = of those, brands whose Recurly charge invoices DATED that month are all paid
+  //    (worker bdWfRecurly lmn/lmp). A brand with no Recurly invoice dated in the month
+  //    (bill.com, or a month spread from an earlier multi-month invoice) has no paid state:
+  //    left out of % Paid and named in its sub-line.
+  //  % Paid = Paid / those invoiced last month that have a Recurly invoice dated in it.
+  var _rcW=wf.recurly&&!wf.recurly.error&&wf.recurly.byKey&&wf.recurly.lm===now?wf.recurly.byKey:null;
+  var invLM=list.filter(function(b){var v=b.a[nLM];return v!=null&&v>=0.01;});
+  var nPaid=0,nChk=0,nOpen=0,nFail=0;
+  if(_rcW)invLM.forEach(function(b){var r=_rcW[b.k];if(!r||!r.lmn)return;nChk++;if(r.lmp>=r.lmn)nPaid++;else if(r.lmf)nFail++;else nOpen++;});
+  var nUnk=invLM.length-nChk;
+  // These three sit stacked in row 2, between the Invoiced card and the category pie (Alex, 2026-11-30).
+  var paidStack='<div class="bd-wf-stack">'
+    +kpi('#72A4BF','# Invoiced '+_bdWfLbl(now),invLM.length.toLocaleString(),'brands with an invoice in '+_bdWfLbl(now)+(list.length!==all.length?' (filtered)':''))
+    +kpi('#14B8A6','Paid',_rcW?nPaid.toLocaleString():'\u2014',_rcW?'every '+_bdWfLbl(now)+' Recurly invoice paid'+(nOpen||nFail?' \u00b7 '+nOpen+' open, '+nFail+' failed':''):'Recurly could not be read')
+    +kpi('#0EA5E9','% Paid',_rcW&&nChk?(Math.round(nPaid/nChk*1000)/10)+'%':'\u2014',_rcW?nPaid.toLocaleString()+' of '+nChk.toLocaleString()+' invoiced brands'+(nUnk?' \u00b7 '+nUnk.toLocaleString()+' with no Recurly invoice dated '+_bdWfLbl(now)+' not counted':''):'')
+    +'</div>';
+  h+='<div class="bd-wf-kpis">'
+    +kpi('#22C55E','Active',nAct.toLocaleString(),stale?stale+' not invoiced in 2+ months':'')
+    +kpi('#8B5CF6','Pilot',nPil.toLocaleString(),'from their initiation-fee invoice')
+    +kpi('#F59E0B','Paused',nPa.toLocaleString(),'counted as churned')
+    +kpi('#EF4444','Churned',nCh.toLocaleString(),'dated by last invoice')+'</div>';
+  h+=_bdWfInvRow(wf,lastInv,now,list.length===all.length,paidStack);
   // One chip per rule: how many brands it flags under the other filters; a click filters to them.
   var flPool=_bdWfFilter(all,'flag',true),flCnt={},flAny=0;
   flPool.forEach(function(b){var seen={};(b._fl||[]).forEach(function(f){if(!seen[f.id]){seen[f.id]=1;flCnt[f.id]=(flCnt[f.id]||0)+1;}});if(b._fl&&b._fl.length)flAny++;});
