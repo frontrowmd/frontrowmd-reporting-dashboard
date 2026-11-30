@@ -352,10 +352,13 @@ function _bdWfSeg(label,inner){return '<span style="display:inline-flex;align-it
 function _bdWfTierChips(tiers,cnt,at,note){
   return '<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10px;font-weight:700;color:var(--grey);text-transform:uppercase;letter-spacing:.04em">Web Traffic Tier'
     +'<span style="display:inline-flex;flex-wrap:wrap;gap:4px;text-transform:none;letter-spacing:0">'
-    +(typeof _bdWf10KBtn==='function'?_bdWf10KBtn(tiers,cnt):'')   // Billing only: Growth's copy has no 10K+ button
-    +tiers.map(function(t,ti){var on=_bdWfW2Tier.indexOf(t)>=0;
-      return '<span role="checkbox" aria-checked="'+on+'" tabindex="0" onclick="'+at+'('+ti+')" style="cursor:pointer;padding:4px 11px;border-radius:50px;font-size:11px;font-weight:700;font-family:var(--font-h);border:1.5px solid '+(on?'var(--navy)':'rgba(23,44,69,.14)')+';'
-        +(on?'background:var(--navy);color:#fff;':'background:transparent;color:var(--grey);')+'">'+_bdEsc(t)+' <span style="opacity:.6;font-weight:600">'+(cnt[t]||0)+'</span></span>';}).join('')
+    // 10K+ sits right after 0-10K, before the first tier it ticks (Alex, 2026-11-30).
+    // Billing only: Growth's copy has no _bdWf10KBtn, so no button there.
+    +(function(){var b=typeof _bdWf10KBtn==='function'?_bdWf10KBtn(tiers,cnt):'',at10=-1;
+      if(b)tiers.some(function(t,ti){if(BD_WF_TIER_10K.indexOf(t)>=0){at10=ti;return true;}return false;});
+      return tiers.map(function(t,ti){var on=_bdWfW2Tier.indexOf(t)>=0;
+      return (ti===at10?b:'')+'<span role="checkbox" aria-checked="'+on+'" tabindex="0" onclick="'+at+'('+ti+')" style="cursor:pointer;padding:4px 11px;border-radius:50px;font-size:11px;font-weight:700;font-family:var(--font-h);border:1.5px solid '+(on?'var(--navy)':'rgba(23,44,69,.14)')+';'
+        +(on?'background:var(--navy);color:#fff;':'background:transparent;color:var(--grey);')+'">'+_bdEsc(t)+' <span style="opacity:.6;font-weight:600">'+(cnt[t]||0)+'</span></span>';}).join('');})()
     +(_bdWfW2Tier.length?'<span onclick="bdWfW2TierClear()" style="cursor:pointer;padding:4px 8px;font-size:11px;color:var(--teal);font-weight:600">Clear</span>':'')
     +'</span>'+(note?'<span class="bd-wf-tier-note" style="flex-basis:100%;font-size:11px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--grey);line-height:1.4">'+_bdEsc(note)+'</span>':'')+'</span>';
 }
