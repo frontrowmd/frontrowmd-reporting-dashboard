@@ -393,7 +393,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
     const ord=a=>{a=a.filter(z=>!/^Invoiced in /.test(z[0]));return [a[0],a[1],a[4],a[5],a[6],a[2],a[3]];};const chk=Math.min(3,ks.length)+(fb?1:0),unk=inv.length-Math.min(3,ks.length);c=ord(cards(R()));
     ck('  a brand whose invoice FAILED counts as invoiced although the card shows $0',c[2][1],String(inv.length+(fb?1:0)));
     ck('  Paid counts brands whose last-month Recurly invoices are all paid; open and failed are named',[c[3][1],new RegExp('1 open, '+(1+(fb?1:0))+' failed').test(c[3][2])||ks.length<3],['1',true]);
-    ck('  % Paid = Paid ÷ invoiced brands with a Recurly invoice dated that month; the rest are named, not counted',[c[4][1],c[4][2].indexOf('1 of '+chk+' invoiced brands')===0,!unk||c[4][2].indexOf(unk+' with no Recurly invoice dated '+lbl+' not counted')>0],[(Math.round(1/chk*1000)/10)+'%',true,true]);
+    ck('  % Paid = Paid ÷ invoiced brands with a Recurly invoice dated that month; the rest are left out, with no note (2026-11-30)',[c[4][1],c[4][2].indexOf('1 of '+chk+' invoiced brands')===0,!/not counted/.test(c[4][2])],[(Math.round(1/chk*1000)/10)+'%',true,true]);
     W2.recurly={lm:'2020-01',byKey:{}};c=ord(cards(R()));
     ck('  a Recurly read for another month never shows as a paid count',[c[3][1],c[4][1]],['—','—']);
     W2.recurly=keep;}
