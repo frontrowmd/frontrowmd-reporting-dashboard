@@ -1983,13 +1983,16 @@ function _bdWfRender(){
   //    left out of % Paid and named in its sub-line.
   //  % Paid = Paid / those invoiced last month that have a Recurly invoice dated in it.
   var _rcW=wf.recurly&&!wf.recurly.error&&wf.recurly.byKey&&wf.recurly.lm===now?wf.recurly.byKey:null;
-  var invLM=list.filter(function(b){var v=b.a[nLM];return v!=null&&v>=0.01;});
+  // Plus any brand with a Recurly charge invoice dated that month, FAILED ones included
+  // (Alex, 2026-11-30): the card shows $0 for a month whose invoice failed, so those
+  // brands would otherwise never reach Paid's denominator (13 in Oct 2026).
+  var invLM=list.filter(function(b){var v=b.a[nLM];return (v!=null&&v>=0.01)||!!(_rcW&&_rcW[b.k]&&_rcW[b.k].lmn);});
   var nPaid=0,nChk=0,nOpen=0,nFail=0;
   if(_rcW)invLM.forEach(function(b){var r=_rcW[b.k];if(!r||!r.lmn)return;nChk++;if(r.lmp>=r.lmn)nPaid++;else if(r.lmf)nFail++;else nOpen++;});
   var nUnk=invLM.length-nChk;
   // These three sit stacked in row 2, between the Invoiced card and the category pie (Alex, 2026-11-30).
   var paidStack='<div class="bd-wf-stack">'
-    +kpi('#72A4BF','# Invoiced '+_bdWfLbl(now),invLM.length.toLocaleString(),'brands with an invoice in '+_bdWfLbl(now)+(list.length!==all.length?' (filtered)':''))
+    +kpi('#72A4BF','# Invoiced '+_bdWfLbl(now),invLM.length.toLocaleString(),'brands with an invoice in '+_bdWfLbl(now)+', failed ones included'+(list.length!==all.length?' (filtered)':''))
     +kpi('#14B8A6','Paid',_rcW?nPaid.toLocaleString():'\u2014',_rcW?'every '+_bdWfLbl(now)+' Recurly invoice paid'+(nOpen||nFail?' \u00b7 '+nOpen+' open, '+nFail+' failed':''):'Recurly could not be read')
     +kpi('#0EA5E9','% Paid',_rcW&&nChk?(Math.round(nPaid/nChk*1000)/10)+'%':'\u2014',_rcW?nPaid.toLocaleString()+' of '+nChk.toLocaleString()+' invoiced brands'+(nUnk?' \u00b7 '+nUnk.toLocaleString()+' with no Recurly invoice dated '+_bdWfLbl(now)+' not counted':''):'')
     +'</div>';
