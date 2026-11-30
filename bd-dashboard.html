@@ -285,6 +285,35 @@ circle.bd-bs-sl{stroke-width:28}
 .bd-rec .lk{display:inline-flex;align-items:center;gap:3px;color:var(--teal);text-decoration:none;font-size:10.5px;font-weight:600;margin-right:8px}
 .bd-rec .lk span{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:4px;background:rgba(114,164,191,.1);font-size:9px}
 .bd-rec-fix{font-size:11.5px;color:var(--grey);margin:0 0 10px;line-height:1.5}
+.bd-rec-sub{color:var(--grey);font-size:9.5px}
+.bd-rec td.fx{min-width:200px;max-width:340px;white-space:normal;line-height:1.4;font-weight:600}
+.bd-rec td.fx.info{color:var(--grey);font-weight:400}
+.bd-rec td.warn{color:#B45309;font-weight:600}
+.bd-rec tr.od td{background:#FFFBEB}
+.bd-rec-do{display:flex;gap:12px;align-items:flex-start;background:var(--white);border:1px solid var(--border);border-left:3px solid var(--teal);border-radius:10px;padding:10px 14px;margin:0 0 10px}
+.bd-rec-who{flex:none;font-family:var(--font-h);font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:50px;background:rgba(15,118,110,.09);color:var(--teal);white-space:nowrap}
+.bd-rec-prob{font-size:12.5px;color:var(--navy);line-height:1.45}
+.bd-rec-todo{font-size:12.5px;color:var(--navy);line-height:1.45;margin-top:3px}
+.bd-rec-todo b{color:var(--teal)}
+.bd-rec-det{font-size:11.5px;color:var(--grey);line-height:1.5;margin-top:4px}
+.bd-rec-det summary{cursor:pointer;color:var(--grey);font-weight:600;font-size:11px}
+.bd-rec-det summary:hover{color:var(--navy)}
+.bd-rec-bar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.bd-rec-foot{display:flex;justify-content:space-between;gap:8px;padding:10px 0 0}
+.bd-rec-foot button{font-family:var(--font-h);font-size:11px;font-weight:600;padding:5px 12px;border:1px solid var(--border);border-radius:99px;background:#fff;color:var(--navy);cursor:pointer}
+.bd-rec-foot button:hover{border-color:var(--navy)}
+.bd-rec-ov{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 12px}
+.bd-rec-card{display:flex;flex-direction:column;gap:3px;text-decoration:none;background:var(--white);border:1px solid var(--border);border-top:3px solid #DC2626;border-radius:10px;padding:11px 13px;color:var(--navy);transition:box-shadow .15s,transform .15s}
+.bd-rec-card:hover{box-shadow:0 3px 12px rgba(23,44,69,.1);transform:translateY(-1px)}
+.bd-rec-card.ok{border-top-color:#16A34A}
+.bd-rec-card-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.bd-rec-card-r{font-family:var(--font-h);font-size:10px;font-weight:700;color:var(--grey)}
+.bd-rec-card .bd-rec-who{font-size:8.5px;padding:2px 7px}
+.bd-rec-card-n{font-family:var(--font-h);font-size:24px;font-weight:700;line-height:1.1;margin-top:2px}
+.bd-rec-card.ok .bd-rec-card-n{color:#16A34A}
+.bd-rec-card-t{font-size:12px;font-weight:600;line-height:1.3}
+.bd-rec-card-s{font-size:10.5px;color:var(--grey);line-height:1.35}
+@media(max-width:640px){.bd-rec-do{flex-direction:column;gap:6px}}
 .bd-rec-tot{font-size:11px;color:var(--grey);font-weight:600;white-space:nowrap}
 .bd-rec-n{font-variant-numeric:tabular-nums;opacity:.7;margin-left:3px}
 .bd-rec-n:empty{display:none}
@@ -553,7 +582,6 @@ circle.bd-bs-sl{stroke-width:28}
     <span id="bd-nav-churn" style="display:none"><span class="bd-navdiv"></span>
     <a class="bd-nav-i" href="#bd-sec-churn" data-sec="bd-sec-churn" onclick="bdNavGo(event,'bd-sec-churn')">Key Metrics</a>
     <a class="bd-nav-i" href="#bd-sec-churnrate" data-sec="bd-sec-churnrate" onclick="bdNavGo(event,'bd-sec-churnrate')">Churn Rate</a>
-    <a class="bd-nav-i" href="#bd-sec-churnret" data-sec="bd-sec-churnret" onclick="bdNavGo(event,'bd-sec-churnret')">Retention</a>
     <a class="bd-nav-i" href="#bd-sec-churntype" data-sec="bd-sec-churntype" onclick="bdNavGo(event,'bd-sec-churntype')">By Type</a>
     <a class="bd-nav-i" href="#bd-sec-churnreason" data-sec="bd-sec-churnreason" onclick="bdNavGo(event,'bd-sec-churnreason')">By Reason</a>
     <a class="bd-nav-i" href="#bd-sec-churnprod" data-sec="bd-sec-churnprod" onclick="bdNavGo(event,'bd-sec-churnprod')">Products</a>
@@ -1150,9 +1178,26 @@ function _bdWfWttOf(b){for(var i=0;i<BD_WF_FILTERS.length;i++)if(BD_WF_FILTERS[i
 // Web Traffic Tier chips (both rows): cnt = brands per tier; at = the click
 // handler's name, called with the chip's index in tiers; note = the explainer under the chips.
 var BD_WF_TIER_NOTE='Each brand\u2019s tier is its Implied Web Traffic, or its Self-Selected Web Traffic when there is no implied figure; neither = No traffic data. Tick any number of tiers: a brand stays if it is in any ticked tier. The same selection filters All Brands (W1) and the Retention Waterfall (W2).';
+// "10K+" (Alex, 2026-11-30): one click ticks every tier from 10K up (the ones listed
+// here that brands have), a second click unticks them. On when all of them are ticked.
+var BD_WF_TIER_10K=['10K-25K','10-50K','25K-50K','50K-100K','50-200K','100K-200K','200K+','200K-500K','500K+','500K-1M','1M+'];
+var _bdWfTier10KOpts=[];
+function bdWfTier10K(){var g=_bdWfTier10KOpts;if(!g.length)return;
+  var all=g.every(function(t){return _bdWfW2Tier.indexOf(t)>=0;});
+  if(all)_bdWfW2Tier=_bdWfW2Tier.filter(function(t){return g.indexOf(t)<0;});
+  else g.forEach(function(t){if(_bdWfW2Tier.indexOf(t)<0)_bdWfW2Tier.push(t);});
+  _bdWfShow=BD_WF_PAGE;renderBD();}
+function _bdWf10KBtn(tiers,cnt){
+  var g=tiers.filter(function(t){return BD_WF_TIER_10K.indexOf(t)>=0;});_bdWfTier10KOpts=g;if(!g.length)return '';
+  var on=g.every(function(t){return _bdWfW2Tier.indexOf(t)>=0;}),n=g.reduce(function(s,t){return s+(cnt[t]||0);},0);
+  return '<span role="checkbox" aria-checked="'+on+'" tabindex="0" onclick="bdWfTier10K()" title="Ticks every tier from 10K up: '+_bdEsc(g.join(', '))+'" style="cursor:pointer;padding:4px 11px;border-radius:50px;font-size:11px;font-weight:700;font-family:var(--font-h);border:1.5px dashed '+(on?'var(--teal)':'rgba(15,118,110,.45)')+';'
+    +(on?'background:var(--teal);color:#fff;':'background:rgba(15,118,110,.06);color:var(--teal);')+'">10K+ <span style="opacity:.7;font-weight:600">'+n+'</span></span>'
+    +'<span aria-hidden="true" style="width:1px;align-self:stretch;background:rgba(23,44,69,.14);margin:0 2px"></span>';
+}
 function _bdWfTierChips(tiers,cnt,at,note){
   return '<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10px;font-weight:700;color:var(--grey);text-transform:uppercase;letter-spacing:.04em">Web Traffic Tier'
     +'<span style="display:inline-flex;flex-wrap:wrap;gap:4px;text-transform:none;letter-spacing:0">'
+    +(typeof _bdWf10KBtn==='function'?_bdWf10KBtn(tiers,cnt):'')   // Billing only: Growth's copy has no 10K+ button
     +tiers.map(function(t,ti){var on=_bdWfW2Tier.indexOf(t)>=0;
       return '<span role="checkbox" aria-checked="'+on+'" tabindex="0" onclick="'+at+'('+ti+')" style="cursor:pointer;padding:4px 11px;border-radius:50px;font-size:11px;font-weight:700;font-family:var(--font-h);border:1.5px solid '+(on?'var(--navy)':'rgba(23,44,69,.14)')+';'
         +(on?'background:var(--navy);color:#fff;':'background:transparent;color:var(--grey);')+'">'+_bdEsc(t)+' <span style="opacity:.6;font-weight:600">'+(cnt[t]||0)+'</span></span>';}).join('')
@@ -2747,7 +2792,7 @@ function _baRecon(deals,brands,join,useRc){
         var rx=row((ad.dealname||u.deals[0].companyName||nm).replace(/\s*-\s*new deal\s*$/i,'').trim(),u.deals,null,{brands:act});rx.appStatus=_baAppLabel(act[0]);rx.appMrr=0;rx.appMrrPilot=false;rx.diff=rx.hsMrr;
         rx.recurlyMrr=rx.recurlyMrr==null?null:0;rx.recurlyBasis='';rx.recurlyTip='counted under another HubSpot deal';
         if(useRc)rx.diff=rx.hsMrr;
-        rx.why='app brand '+act.map(function(b){return b.name;}).join(', ')+' is counted under another HubSpot deal (duplicate or sister record)';
+        rx.why='app brand '+act.map(function(b){return b.name;}).join(', ')+' is counted under another HubSpot deal (duplicate or sister record)';rx.dup=true;
         if(Math.abs(rx.diff)>=BD_REC_PRICE_TOL)t5.push(rx);
         return;
       }
@@ -2783,12 +2828,16 @@ function _baRecon(deals,brands,join,useRc){
           else{var w=_baRecurlyBasis(rc.basis);if(w)why.push(pre+'Recurly: '+w);
             else if(rc.traffic)why.push(pre+'Recurly plan $'+Math.round(rc.planMo||0)+' + web traffic $'+Math.round(rc.traffic));}});
         r5.why=why.join('; ');
+        // For R5's suggested fix (_bdRecFixOf): what Recurly's figure is made of.
+        r5.rcPlan=Math.round(rcd.reduce(function(t,b){return t+(+b.recurly.planMo||0);},0)*100)/100;
+        r5.rcTraffic=Math.round(rcd.reduce(function(t,b){return t+(+b.recurly.traffic||0);},0)*100)/100;
+        r5.nAct=nAct;r5.noRc=rcd.length<live.length;
         if(r5.recurlyMrr==null||rcd.length<live.length||Math.abs(r5.diff)>=BD_REC_PRICE_TOL)t5.push(r5);
       }else{
         r5.diff=Math.round((r5.hsMrr-(r5.appMrr||0))*100)/100;
         live.forEach(function(b){var pn=_baPriceNote(b.priceNote)||(b.monthly==null?'no app price':'');
           if(pn)why.push((live.length>1?b.name+': ':'')+pn);});
-        r5.why=why.join('; ');
+        r5.why=why.join('; ');r5.nAct=nAct;r5.noApp=r5.appMrr==null||priced.length<live.length;
         if(r5.appMrr==null||priced.length<live.length||Math.abs(r5.diff)>=BD_REC_PRICE_TOL)t5.push(r5);
       }
     }
@@ -3150,51 +3199,108 @@ function bdBsOut(el){
 }
 function _bdChips(ks,live){return '<div class="bd-chips">'+ks.map(function(k){return _bdChip(k,false,live);}).join('')+'</div>';}
 function _bdEsc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-// One Reconciliation table. `t` keys the sort state; `mk` is the MRR column
-// the header total and the default sort use.
 var _bdRecVs='app';   // what R5's Difference compares HubSpot with: 'Recurly' or 'app'
-function _bdRecTable(t,num,title,fix,rows,mk,extraCol){
-  var srt=_bdRecSort[t]||{k:mk,d:-1};
-  var extras=extraCol?(Array.isArray(extraCol[0])?extraCol:[extraCol]):[];
-  // The difference sorts by size, either sign: a $5K gap matters as much as a -$5K one.
-  var val=function(r,k){var v=r[k];if(k==='diff'&&typeof v==='number')return Math.abs(v);return v==null?'':v;};
-  var sorted=rows.slice().sort(function(a,b){var x=val(a,srt.k),y=val(b,srt.k);
+// Reconciliation, made readable (Alex, 2026-11-30: "the tables have too much
+// data; the sections are not clear what action is needed"). Each list leads
+// with WHERE to fix it and WHAT to do, shows only the columns that decision
+// needs (every column one click away: _bdRecAll), and the first
+// BD_REC_PAGE rows (Show all). R5 gets a suggested fix per row and a split
+// between rows that need one and rows where only web traffic differs.
+var _bdRecAll=false,_bdRecShow={},_bdRecR5='fix';
+var BD_REC_PAGE=15;
+function bdRecToggleAll(){_bdRecAll=!_bdRecAll;renderBD();}
+function bdRecMore(t){_bdRecShow[t]=_bdRecShow[t]?0:1;renderBD();}
+function bdRecR5(v){_bdRecR5=v;_bdRecShow.t5=0;renderBD();}
+// R5: what probably fixes the row. kind 'info' = nothing to fix (web traffic only).
+function _bdRecFixOf(r){
+  var rc=_bdRecVs==='Recurly',tol=BD_REC_PRICE_TOL,to=f$(rc?r.recurlyMrr:r.appMrr)+'/mo';
+  if(r.dup)return {kind:'fix',txt:'Duplicate deal: churn it or merge it into the main one'};
+  if(r.nAct>1)return {kind:'fix',txt:r.nAct+' active deals: close the extra one'};
+  if(rc&&(r.noRc||r.recurlyMrr==null))return {kind:'fix',txt:'Link its Recurly subscription in the app'};
+  if(!rc&&r.noApp)return {kind:'fix',txt:'Set the subscription price in the app'};
+  if(rc&&r.rcTraffic>0&&Math.abs((r.hsMrr||0)-(r.rcPlan||0))<tol)
+    return {kind:'info',txt:'Web traffic only (+'+f$(r.rcTraffic)+' in Recurly): no fix'};
+  return {kind:'fix',txt:((r.diff||0)>0?'Lower':'Raise')+' HubSpot to '+to};
+}
+// The columns, by key. hdr = header, cls = 'num' to right-align.
+var BD_REC_COLS={
+  name:['Brand',''],links:['Open in HubSpot',''],appIds:['App brand id',''],
+  hsStatus:['HubSpot status',''],appStatus:['App status',''],
+  hsMrr:['HubSpot MRR','num'],appMrr:['App MRR','num'],recurlyMrr:['Recurly MRR','num'],
+  hsChurn:['HubSpot churn date',''],diff:['Gap (HubSpot − Recurly)','num'],fixHint:['Suggested fix',''],why:['Details',''],
+  rcState:['Recurly state',''],rcStarts:['Billing starts',''],rcPriceTxt:['Recurly price once billing',''],rcGap:['HubSpot − that price','num'],
+  createDate:['Create date',''],closeDate:['Close date',''],lastReview:['Last review',''],reviews45:['Reviews 45d','num']
+};
+// cfg: t, num, title (the action), who (where the fix happens), problem, todo,
+// detail (the full rule, folded), rows, mk (total + default sort), cols (the
+// compact set), allCols (the full set), empty (text when nothing to fix).
+function _bdRecTable(cfg){
+  var t=cfg.t,mk=cfg.mk,rows=cfg.rows,srt=_bdRecSort[t]||{k:mk,d:-1};
+  if(t==='t5')rows.forEach(function(r){r._fx=_bdRecFixOf(r);r.fixHint=r._fx.txt;});
+  var nInfo=t==='t5'?rows.filter(function(r){return r._fx.kind==='info';}).length:0;
+  var shown=t==='t5'&&_bdRecR5!=='all'?rows.filter(function(r){return (r._fx.kind==='info')===(_bdRecR5==='info');}):rows;
+  // The gap sorts by size, either sign: a $5K gap matters as much as a -$5K one.
+  var val=function(r,k){var v=r[k];if((k==='diff'||k==='rcGap')&&typeof v==='number')return Math.abs(v);return v==null?'':v;};
+  var sorted=shown.slice().sort(function(a,b){
+    if(t==='t6'&&!!a.rcOverdue!==!!b.rcOverdue)return a.rcOverdue?-1:1;   // overdue rows first, always
+    var x=val(a,srt.k),y=val(b,srt.k);
     if(typeof x==='number'||typeof y==='number'){x=+x||0;y=+y||0;}else{x=String(x).toLowerCase();y=String(y).toLowerCase();}
     return (x<y?-1:x>y?1:0)*srt.d||(a.name<b.name?-1:1);});
+  var cols=_bdRecAll?cfg.allCols:cfg.cols;
+  var dash='<span style="color:#CBD5E1">—</span>';
+  var money=function(v){return v==null||v===''?dash:f$(v);};
+  var signed=function(v){return v==null||v===''?dash:(v>0?'+':v<0?'−':'')+f$(Math.abs(v));};
+  var cell=function(k,r){
+    switch(k){
+      case 'name':return '<td class="nm" title="'+_bdEsc(r.name)+'">'+_bdEsc(r.name)+'</td>';
+      case 'links':var lk=(r.dealId?'<a class="lk" href="'+BD_HS_URL+'0-3/'+encodeURIComponent(r.dealId)+'" target="_blank" rel="noopener">Deal <span>↗</span></a>':'')
+        +(r.companyId?'<a class="lk" href="'+BD_HS_URL+'0-2/'+encodeURIComponent(r.companyId)+'" target="_blank" rel="noopener">Company <span>↗</span></a>':'');return '<td class="lks">'+(lk||dash)+'</td>';
+      case 'appIds':return '<td class="ids" title="'+_bdEsc(r.appIds)+'">'+(_bdEsc(r.appIds)||dash)+'</td>';
+      case 'hsStatus':return '<td class="wr">'+_bdEsc(r.hsStatus||'no deal')+'</td>';
+      case 'appStatus':return '<td class="wr">'+_bdEsc(r.appStatus)+'</td>';
+      case 'hsMrr':return '<td class="num">'+(r.hsMrr?f$(r.hsMrr):dash)+'</td>';
+      case 'appMrr':return '<td class="num">'+money(r.appMrr)+(r.appMrrPilot&&r.appMrr!=null?' <span class="bd-rec-sub">post-pilot</span>':'')+'</td>';
+      case 'recurlyMrr':return '<td class="num" title="'+_bdEsc(r.recurlyTip||'')+'">'+(r.recurlyMrr==null?dash:f$(r.recurlyMrr)
+        +(r.recurlyBasis?' <span class="bd-rec-sub">'+_bdEsc(r.recurlyBasis)+'</span>':''))+'</td>';
+      case 'diff':case 'rcGap':return '<td class="num"><b>'+signed(r[k])+'</b></td>';
+      case 'fixHint':return '<td class="wr fx'+(r._fx&&r._fx.kind==='info'?' info':'')+'">'+_bdEsc(r.fixHint)+'</td>';
+      case 'reviews45':return '<td class="num">'+(r.reviews45||dash)+'</td>';
+      case 'rcState':return '<td class="wr'+(r.rcOverdue?' warn':'')+'">'+(_bdEsc(r.rcState)||dash)+'</td>';
+      default:var v=r[k];return '<td'+(/Date|Review|Starts|hsChurn/.test(k)?' style="white-space:nowrap"':' class="wr"')+'>'+(_bdEsc(v)||dash)+'</td>';
+    }
+  };
+  var th=cols.map(function(k){var c=BD_REC_COLS[k]||[k,''],ar=srt.k===k?(srt.d>0?' ▴':' ▾'):'';
+    var hd=k==='diff'&&_bdRecVs!=='Recurly'?'Gap (HubSpot − app)':c[0];
+    return '<th class="'+c[1]+'"'+(k!=='links'?' onclick="bdRecSort(\''+t+'\',\''+k+'\')"':'')+'>'+hd+ar+'</th>';}).join('');
+  var lim=_bdRecShow[t]?sorted.length:Math.min(sorted.length,BD_REC_PAGE);
+  var body=sorted.slice(0,lim).map(function(r){return '<tr'+(r.rcOverdue?' class="od"':'')+'>'+cols.map(function(k){return cell(k,r);}).join('')+'</tr>';}).join('');
   var tot=rows.reduce(function(s2,r){return s2+(+r[mk]||0);},0);
-  // Links and the app brand id sit right after Brand: they are what the tab is
-  // for, and the last columns are the first to go off-screen on a narrow window.
-  // HubSpot MRR and App MRR sit side by side (Alex, 2026-11-13) so they compare
-  // at a glance; the two statuses sit together just before them.
-  var cols=[['name','Brand',''],['','Links',''],['appIds','App brand id',''],['hsStatus','HubSpot status · stage',''],['appStatus','App status',''],
-    ['hsMrr','HubSpot MRR','num'],['appMrr','App MRR','num'],['recurlyMrr','Recurly MRR','num']];
-  cols=cols.concat(extras);
-  cols=cols.concat([['createDate','Create date',''],['closeDate','Close date',''],['lastReview','Last review',''],['reviews45','Reviews 45d','num']]);
-  var th=cols.map(function(c){
-    var ar=srt.k===c[0]?(srt.d>0?' \u25b4':' \u25be'):'';
-    return '<th class="'+c[2]+'"'+(c[0]?' onclick="bdRecSort(\''+t+'\',\''+c[0]+'\')"':'')+'>'+c[1]+ar+'</th>';}).join('');
-  var dash='<span style="color:#CBD5E1">\u2014</span>';
-  var money=function(v,pil){return v==null||v===''?dash:(f$(v)+(pil?' <span style="color:var(--grey);font-size:9.5px">post-pilot</span>':''));};
-  var body=sorted.map(function(r){
-    var lk=(r.dealId?'<a class="lk" href="'+BD_HS_URL+'0-3/'+encodeURIComponent(r.dealId)+'" target="_blank" rel="noopener">Deal <span>\u2197</span></a>':'')
-      +(r.companyId?'<a class="lk" href="'+BD_HS_URL+'0-2/'+encodeURIComponent(r.companyId)+'" target="_blank" rel="noopener">Company <span>\u2197</span></a>':'');
-    var tds='<td class="nm" title="'+_bdEsc(r.name)+'">'+_bdEsc(r.name)+'</td><td class="lks">'+(lk||dash)+'</td>'
-      +'<td class="ids" title="'+_bdEsc(r.appIds)+'">'+(_bdEsc(r.appIds)||dash)+'</td>'
-      +'<td class="wr">'+_bdEsc(r.hsStatus||'no deal')+'</td><td class="wr">'+_bdEsc(r.appStatus)+'</td>'
-      +'<td class="num">'+(r.hsMrr?f$(r.hsMrr):dash)+'</td><td class="num">'+money(r.appMrr,r.appMrrPilot)+'</td>'
-      +'<td class="num" title="'+_bdEsc(r.recurlyTip||'')+'">'+(r.recurlyMrr==null?dash:f$(r.recurlyMrr)
-        +(r.recurlyBasis?' <span style="color:var(--grey);font-size:9.5px">'+_bdEsc(r.recurlyBasis)+'</span>':''))+'</td>';
-    extras.forEach(function(c){var v=r[c[0]];
-      tds+=c[2]==='num'?'<td class="num">'+(v==null||v===''?dash:(v>0?'+':v<0?'\u2212':'')+f$(Math.abs(v)))+'</td>'
-        :'<td class="wr">'+(_bdEsc(v)||dash)+'</td>';});
-    tds+='<td style="white-space:nowrap">'+(r.createDate||dash)+'</td><td style="white-space:nowrap">'+(r.closeDate||dash)+'</td>'
-      +'<td>'+(r.lastReview||dash)+'</td><td class="num">'+(r.reviews45||dash)+'</td>';
-    return '<tr>'+tds+'</tr>';}).join('');
-  return '<section class="bd-sec" id="bd-sec-rec'+num+'"><div class="bd-sec-head"><span class="bd-sec-n">R'+num+'</span><span class="bd-sec-t">'+title+'</span>'
-    +'<span class="bd-sec-s"></span><span class="bd-rec-tot">'+rows.length+' brand'+(rows.length===1?'':'s')+' \u00b7 '+(mk==='diff'?(tot<0?'\u2212':'+')+f$(Math.abs(tot))+' net (HubSpot \u2212 '+(_bdRecVs||'app')+' MRR)':f$(tot)+' '+(mk==='hsMrr'?'HubSpot':'app')+' MRR')+'</span></div>'
-    +'<p class="bd-rec-fix">'+fix+'</p>'
-    +'<div class="bd-rec">'+(rows.length?'<table><thead><tr>'+th+'</tr></thead><tbody>'+body+'</tbody></table>'
-      :'<div style="padding:18px;text-align:center;color:var(--grey);font-size:12px">Nothing to fix \u2014 HubSpot and the app agree.</div>')+'</div></section>';
+  var totTxt=mk==='diff'?f$(rows.reduce(function(s2,r){return s2+Math.abs(+r.diff||0);},0))+' total gap':f$(tot)+' '+(mk==='hsMrr'?'HubSpot':'app')+' MRR';
+  var h='<section class="bd-sec bd-rec-sec" id="bd-sec-rec'+cfg.num+'"><div class="bd-sec-head"><span class="bd-sec-n">R'+cfg.num+'</span><span class="bd-sec-t">'+cfg.title+'</span>'
+    +'<span class="bd-sec-s"></span><span class="bd-rec-tot">'+rows.length+' brand'+(rows.length===1?'':'s')+' · '+totTxt+'</span></div>';
+  h+='<div class="bd-rec-do"><span class="bd-rec-who">Fix in '+cfg.who+'</span><div><div class="bd-rec-prob">'+cfg.problem+'</div><div class="bd-rec-todo"><b>Do this:</b> '+cfg.todo+'</div>'
+    +'<details class="bd-rec-det"><summary>Exactly which brands land here</summary>'+cfg.detail+'</details></div></div>';
+  if(t==='t5'&&rows.length){
+    var ch=function(v,l,n){var on=_bdRecR5===v;return '<button type="button" class="bd-sum-p'+(on?' on':'')+'" aria-pressed="'+on+'" onclick="bdRecR5(\''+v+'\')">'+l+' <span style="opacity:.65">'+n+'</span></button>';};
+    h+='<div class="bd-rec-bar">'+ch('fix','Needs a fix',rows.length-nInfo)+ch('info','Web traffic only · no fix',nInfo)+ch('all','All',rows.length)+'</div>';
+  }
+  h+='<div class="bd-rec">'+(shown.length?'<table><thead><tr>'+th+'</tr></thead><tbody>'+body+'</tbody></table>'
+      :'<div style="padding:18px;text-align:center;color:var(--grey);font-size:12px">'+(rows.length?'No brands in this view.':'Nothing to fix — '+(cfg.empty||'HubSpot and the app agree.'))+'</div>');
+  if(sorted.length>BD_REC_PAGE||cfg.allCols.length>cols.length||_bdRecAll){
+    h+='<div class="bd-rec-foot">'+(sorted.length>BD_REC_PAGE?'<button type="button" onclick="bdRecMore(\''+t+'\')">'+(_bdRecShow[t]?'Show the first '+BD_REC_PAGE:'Show all '+sorted.length)+'</button>':'<span></span>')
+      +'<button type="button" onclick="bdRecToggleAll()">'+(_bdRecAll?'Fewer columns':'All columns (ids, dates, reviews)')+'</button></div>';
+  }
+  return h+'</div></section>';
+}
+// The overview at the top of the tab: one card per list, the number that needs
+// an action (R5 without web-traffic-only rows, R6 only the overdue ones), where to fix it.
+function _bdRecOverview(cards){
+  return '<div class="bd-rec-ov">'+cards.map(function(c){
+    return '<a class="bd-rec-card'+(c.n?'':' ok')+'" href="#bd-sec-rec'+c.num+'" onclick="bdNavGo(event,\'bd-sec-rec'+c.num+'\')">'
+      +'<span class="bd-rec-card-top"><span class="bd-rec-card-r">R'+c.num+'</span><span class="bd-rec-who">'+c.who+'</span></span>'
+      +'<span class="bd-rec-card-n">'+(c.n?c.n.toLocaleString():'✓')+'</span>'
+      +'<span class="bd-rec-card-t">'+c.title+'</span>'
+      +(c.sub?'<span class="bd-rec-card-s">'+c.sub+'</span>':'')+'</a>';}).join('')+'</div>';
 }
 function bdSetChurnTypeGrain(g){_bdChurnTypeGrain=g;renderBD();}
 function bdSetChurnReasonGrain(g){_bdChurnReasonGrain=g;renderBD();}
@@ -4885,11 +4991,11 @@ function renderBD(){
     +'<span style="font-family:var(--font-h);font-size:14px;font-weight:700;color:#fff;letter-spacing:.01em;white-space:nowrap">2026 only</span>'
     +'<span style="flex:1 1 320px;min-width:0;font-size:11.5px;color:rgba(255,255,255,.80);line-height:1.55">'
     +'Every figure on this page counts churns dated 1 January 2026 onward. '
-    +(_ba?('C1–C3 (app end date from June 2026, HubSpot’s Pause/Churn Date before): '
+    +(_ba?('C1–C2 (app end date from June 2026, HubSpot’s Pause/Churn Date before): '
       +'<strong style="color:#fff">'+_bnEv26+'</strong> of '+_bnEv.length+' churn events'
       +(_bnPre?', '+_bnPre+' before 2026':'')
       +(_bnUnd?', and '+_bnUnd+' churned brand'+(_bnUnd===1?'':'s')+' with no date':'')
-      +((_bnPre||_bnUnd)?', excluded. ':'. ')):'C1–C3 wait for the app data. ')
+      +((_bnPre||_bnUnd)?', excluded. ':'. ')):'C1–C2 wait for the app data. ')
     +'C4–C10 still read HubSpot’s churned deals: '
     +'<strong style="color:#fff">'+_chDeals26.length+'</strong> of '+_chDeals.length+' churned deals. '
     +(_chPre26?(_chPre26+' churned before 2026'+(_chNoDate?' and ':'')):'')
@@ -5597,6 +5703,9 @@ function renderBD(){
       ? h+c.lost+' of '+n+' churned by then ('+_rwSigned(1-c.pct,true)+'), '+c.alive+' still live'
       : h+c.alive+' of '+n+' still live ('+_rwPct(c.pct)+')'+(c.lost?', '+c.lost+' churned by then':'');
   };
+  // C3 is no longer shown (Alex, 2026-11-30: "remove C3 on the Churn tab"); it is
+  // still built so its helpers keep working, then cut back out just below.
+  var _c3At=hChurn.length;
   hChurn+='<section class="bd-sec" id="bd-sec-churnret">';
   hChurn+='<div class="bd-sec-head"><span class="bd-sec-n">C3</span><span class="bd-sec-t">Retention Waterfall</span>'
     +'<span class="bd-sec-s"><span class="bd-src">App + HubSpot</span>Share of each signing month’s brands '
@@ -5740,7 +5849,8 @@ function renderBD(){
     +'The last row is a month still in progress. The unit counted is the app brand row, signed the month the app created it, so a brand that churned and '
     +'re-signed on a new row belongs to both its cohorts; one that came back on the same row is churned in its first cohort and live in its restart month\u2019s. Churn dates: the app\u2019s from June 2026, HubSpot\u2019s before.</div>';
   hChurn+='</div></section>';
-  var _hChurnAppEnd=hChurn.length; // end of C3: see the band swap before the tab is written
+  hChurn=hChurn.substring(0,_c3At);   // C3 removed
+  var _hChurnAppEnd=hChurn.length; // end of C1-C2: see the band swap before the tab is written
 
   // ── iv. Churn count by Churn Type ──
   // The stored VALUES are not the labels — "Yes - Ghosted" displays as
@@ -6344,9 +6454,9 @@ function renderBD(){
 
   // No app read: C1-C3 are replaced by one band instead of rates over an empty book.
   // The three section ids stay in the DOM (empty) so the nav anchors still land.
-  if(!_ba)hChurn=hChurn.substring(0,_hChurnAppAt)+['bd-sec-churn','bd-sec-churnrate','bd-sec-churnret'].map(function(id,i){
-    return '<section class="bd-sec" id="'+id+'">'+(i?'':'<div class="bd-sec-head"><span class="bd-sec-n">C1\u2013C3</span><span class="bd-sec-t">Key Metrics, Churn Rate, Retention</span></div>'
-      +_baBand('the churn rates, churn counts and retention figures'))+'</section>';}).join('')+hChurn.substring(_hChurnAppEnd);
+  if(!_ba)hChurn=hChurn.substring(0,_hChurnAppAt)+['bd-sec-churn','bd-sec-churnrate'].map(function(id,i){
+    return '<section class="bd-sec" id="'+id+'">'+(i?'':'<div class="bd-sec-head"><span class="bd-sec-n">C1\u2013C2</span><span class="bd-sec-t">Key Metrics, Churn Rate</span></div>'
+      +_baBand('the churn rates and churn counts'))+'</section>';}).join('')+hChurn.substring(_hChurnAppEnd);
   // ═════ RECONCILIATION TAB ═════
   // Brands where HubSpot and the app disagree, each a fix to make in one or the
   // other. Recomputed from the two payloads on every render (_baRecon).
@@ -6354,40 +6464,77 @@ function renderBD(){
   var _bdRecCounts=null;   // the five tables' row counts, for the nav anchors
   if(_bdTab==='recon'){
     hRecon+='<div class="bd-app-band load" style="background:var(--navy);color:rgba(255,255,255,.85);border:none"><span style="font-family:var(--font-h);font-size:14px;font-weight:700;color:#fff;white-space:nowrap">HubSpot vs the app</span>'
-      +'<span>One row per brand. App brand ids are plain text (there is no app admin link yet).</span></div>';
+      +'<span>Brands where HubSpot, the app and Recurly disagree. Each list says where to fix it and what to do; a fix clears its row on the next Refresh.</span></div>';
     // Data freshness, said once: the two sides of every table are not equally fresh.
-    var _recSrc=(_ba&&_ba.meta&&_ba.meta.live)?'live from the app database':'Metabase\u2019s nightly copy of the app (~4:30am ET), so a deposit or activation from today shows up tomorrow';
+    var _recSrc=(_ba&&_ba.meta&&_ba.meta.live)?'live from the app database':'Metabase’s nightly copy of the app (~4:30am ET), so a deposit or activation from today shows up tomorrow';
     // Recurly MRR = Recurly plan $/mo + web traffic $/mo (Alex, 2026-11-16), from
     // each subscription's latest invoice, else its plan list price. Matched by
     // the app's Recurly ids.
     var _rcm=_ba&&_ba.meta&&_ba.meta.recurly;
     var _recRc=!_rcm?'Recurly MRR loads with the app data'
-      :_rcm.ok?('Recurly MRR is '+(_rcm.stale?'from the last good read ('+_baDay(_rcm.asOf)+'; Recurly failed just now)':'live')+': Recurly plan $/mo + web traffic $/mo from each brand\u2019s latest Recurly invoice (after coupons, before tax; ClinicianAI and one-off charges are not MRR), or the plan\u2019s list price where there is no invoice'
-        +(_rcm.unmatched&&_rcm.unmatched.count?' \u00b7 '+_rcm.unmatched.count+' billing Recurly subscriptions ('+f$(_rcm.unmatched.mrr)+'/mo) match no app brand':''))
+      :_rcm.ok?('Recurly MRR is '+(_rcm.stale?'from the last good read ('+_baDay(_rcm.asOf)+'; Recurly failed just now)':'live')+': Recurly plan $/mo + web traffic $/mo from each brand’s latest Recurly invoice (after coupons, before tax; ClinicianAI and one-off charges are not MRR), or the plan’s list price where there is no invoice'
+        +(_rcm.unmatched&&_rcm.unmatched.count?' · '+_rcm.unmatched.count+' billing Recurly subscriptions ('+f$(_rcm.unmatched.mrr)+'/mo) match no app brand':''))
       :'Recurly MRR is unavailable ('+_bdEsc(_rcm.error)+')';
-    var _recAssoc=(_ba&&_ba.meta&&_ba.meta.assocLive)?'live':'from the warehouse\u2019s nightly copy';
-    hRecon+='<p class="bd-rec-fix" id="bd-rec-fresh"><strong style="color:var(--navy)">Data freshness:</strong> HubSpot deals and their company links are live on every load (company links to app brands: '+_recAssoc+'); app data is '+_recSrc+'; '+_recRc+'. A fix in either system clears its row on the next Refresh.</p>';
-    if(!_ba)hRecon+=_baBand('the reconciliation lists');
+    var _recAssoc=(_ba&&_ba.meta&&_ba.meta.assocLive)?'live':'from the warehouse’s nightly copy';
+    var _recFresh='<details class="bd-rec-det" id="bd-rec-fresh" style="margin:0 0 14px"><summary>How fresh is this data?</summary>HubSpot deals and their company links are live on every load (company links to app brands: '+_recAssoc+'); app data is '+_recSrc+'; '+_recRc+'.</details>';
+    if(!_ba)hRecon+=_recFresh+_baBand('the reconciliation lists');
     else{
       var _r5Rc=!!(_ba.meta&&_ba.meta.recurly&&_ba.meta.recurly.ok);
       _bdRecVs=_r5Rc?'Recurly':'app';
       var _rc=_baRecon(deals,_ba.brands,_baJ,_r5Rc);
       _bdRecCounts=[_rc.t1.length,_rc.t2.length,_rc.t3.length,_rc.t4.length,_rc.t5.length,_rc.t6.length];
-      hRecon+=_bdRecTable('t1',1,'Active in HubSpot, not live in the app',
-        'Closed-won Signed/Paying in HubSpot, but the app has no brand, a brand with no subscription, or a sign-up never activated. <strong>Fix:</strong> set the brand up and activate it in the app, or, if it never launched or has left, move the HubSpot deal to Churned.',_rc.t1,'hsMrr');
-      hRecon+=_bdRecTable('t2',2,'Live in the app, not active in HubSpot',
-        'Active, paused or starting in the app, or a current pilot, with no closed-won Signed/Paying deal in HubSpot. Pilots show their post-pilot price. Internal test accounts are left out. <strong>Fix:</strong> close-won (or create) the HubSpot deal; if the brand has really left, end it in the app.',_rc.t2,'appMrr');
-      hRecon+=_bdRecTable('t3',3,'Churned in HubSpot, still live in the app',
-        'HubSpot has a churn deal and no active one, but the app still bills the brand. <strong>Fix:</strong> if it came back, open a new closed-won deal in HubSpot; if it left, end its app subscription.',_rc.t3,'appMrr',['hsChurn','HubSpot churn date','']);
-      hRecon+=_bdRecTable('t4',4,'Active in HubSpot, ended in the app',
-        'Closed-won Signed/Paying in HubSpot, but the app brand is discarded or its subscription expired, was canceled or failed (or the pilot was canceled). <strong>Fix:</strong> if the brand left, move the deal to Churned with a Pause/Churn Date; if it is still a client, restore it in the app.',_rc.t4,'hsMrr');
-      hRecon+=_bdRecTable('t5',5,'Active on both sides, MRR differs',_r5Rc
-        ?'Closed-won Signed/Paying in HubSpot AND active, paused or starting in the app, but HubSpot MRR (all the brand\u2019s active deals) and Recurly MRR (Recurly plan $/mo + web traffic $/mo) are $'+BD_REC_PRICE_TOL+' or more apart, or Recurly has no figure for the brand. Brands Recurly does not bill yet (trial, starting later, paused) are in R6 instead. App MRR is shown for reference. Live pilots are left out. Sorted by the size of the gap. <strong>Fix:</strong> correct the HubSpot deal amount (a rolled-over pilot often still carries its initiation fee; a duplicate active deal doubles the brand), or the Recurly subscription if Recurly is wrong.'
-        :'Closed-won Signed/Paying in HubSpot AND active, paused or starting in the app, but HubSpot MRR (all the brand\u2019s active deals) and app MRR (its app subscription price, per month) are $'+BD_REC_PRICE_TOL+' or more apart, or the app has no price. <strong>Recurly could not be read, so this compares with the app price.</strong> Live pilots are left out. Sorted by the size of the gap. <strong>Fix:</strong> correct the HubSpot deal amount or the app subscription price, whichever is wrong.',
-        _rc.t5,'diff',[['diff',_r5Rc?'HubSpot \u2212 Recurly':'Difference','num'],['why','Why it may differ','']]);
-      if(_r5Rc)hRecon+=_bdRecTable('t6',6,'Active on both sides, not billing yet in Recurly',
-        'Closed-won Signed/Paying in HubSpot AND active in the app, but Recurly does not bill the brand yet: its subscription is in a trial, starts later, or is paused. A timing gap rather than a price mismatch, so it is kept out of R5. Shows Recurly\u2019s state, the day billing starts or resumes, and the plan\u2019s list price per month then (web traffic is billed from the first invoice). Rows whose start or resume date has already passed are flagged \u26a0 and listed first: Recurly never started billing them. <strong>Fix:</strong> for a \u26a0 row, activate (or correct) the subscription in Recurly; otherwise usually nothing \u2014 check that HubSpot MRR matches the price once billing starts.',
-        _rc.t6,'hsMrr',[['rcState','Recurly state',''],['rcStarts','Billing starts / resumes',''],['rcPriceTxt','Recurly price once billing',''],['rcGap','HubSpot \u2212 that price','num']]);
+      _rc.t5.forEach(function(r){r._fx=_bdRecFixOf(r);});
+      var _r5Fix=_rc.t5.filter(function(r){return r._fx.kind!=='info';}).length;
+      var _r6Od=_rc.t6.filter(function(r){return r.rcOverdue;}).length;
+      // Compact columns per list: what deciding the fix needs. allCols = the old full table.
+      var _base=['name','links','appIds','hsStatus','appStatus','hsMrr','appMrr','recurlyMrr'],_tail=['createDate','closeDate','lastReview','reviews45'];
+      hRecon+=_bdRecOverview([
+        {num:1,who:'App or HubSpot',n:_rc.t1.length,title:'Active in HubSpot, not live in the app',sub:'set up in the app, or churn the deal'},
+        {num:2,who:'HubSpot',n:_rc.t2.length,title:'Live in the app, no won deal',sub:'close-won or create the deal'},
+        {num:3,who:'App or HubSpot',n:_rc.t3.length,title:'Churned in HubSpot, still billing',sub:'end it in the app, or re-open in HubSpot'},
+        {num:4,who:'HubSpot or app',n:_rc.t4.length,title:'Active in HubSpot, ended in the app',sub:'churn the deal, or restore the brand'},
+        {num:5,who:'HubSpot',n:_r5Fix,title:'Price differs',sub:_r5Rc?(_rc.t5.length-_r5Fix)+' more differ only by web traffic':'compared with the app price'},
+        {num:6,who:'Recurly',n:_r6Od,title:'Billing start date passed',sub:(_rc.t6.length-_r6Od)+' more not billing yet, nothing to do'}
+      ]);
+      hRecon+=_recFresh;
+      hRecon+=_bdRecTable({t:'t1',num:1,who:'the app or HubSpot',rows:_rc.t1,mk:'hsMrr',
+        title:'Active in HubSpot, not live in the app',
+        problem:'HubSpot says these brands signed, but the app has no live brand for them.',
+        todo:'if the brand is a client, set it up and activate it in the app; if it never launched or has left, move the HubSpot deal to Churned. A recent review means it is probably live.',
+        detail:'Closed-won Signed/Paying in HubSpot, but the app has no brand, a brand with no subscription, or a sign-up never activated.',
+        cols:['name','links','hsStatus','hsMrr','appStatus','closeDate','lastReview'],allCols:_base.concat(_tail)});
+      hRecon+=_bdRecTable({t:'t2',num:2,who:'HubSpot',rows:_rc.t2,mk:'appMrr',
+        title:'Live in the app, no closed-won deal in HubSpot',
+        problem:'The app has these brands live (or in a pilot), but HubSpot has no won deal for them.',
+        todo:'close-won the brand’s HubSpot deal, or create one. If the brand has really left, end it in the app instead.',
+        detail:'Active, paused or starting in the app, or a current pilot, with no closed-won Signed/Paying deal in HubSpot. Pilots show their post-pilot price. Internal test accounts are left out.',
+        cols:['name','links','appStatus','appMrr','recurlyMrr','hsStatus'],allCols:_base.concat(_tail)});
+      hRecon+=_bdRecTable({t:'t3',num:3,who:'the app or HubSpot',rows:_rc.t3,mk:'appMrr',
+        title:'Churned in HubSpot, still live in the app',
+        problem:'HubSpot says these brands churned, but the app still has them live.',
+        todo:'if the brand left, end its app subscription; if it came back, open a new closed-won deal in HubSpot.',
+        detail:'HubSpot has a churn deal and no active one, but the app still bills the brand.',
+        cols:['name','links','hsChurn','appStatus','recurlyMrr','lastReview'],allCols:_base.concat(['hsChurn'],_tail)});
+      hRecon+=_bdRecTable({t:'t4',num:4,who:'HubSpot or the app',rows:_rc.t4,mk:'hsMrr',
+        title:'Active in HubSpot, ended in the app',
+        problem:'HubSpot still counts these brands as signed, but the app has ended them.',
+        todo:'if the brand left, move the HubSpot deal to Churned with a Pause/Churn Date; if it is still a client, restore it in the app.',
+        detail:'Closed-won Signed/Paying in HubSpot, but the app brand is discarded or its subscription expired, was canceled or failed (or the pilot was canceled).',
+        cols:['name','links','hsStatus','hsMrr','appStatus','lastReview'],allCols:_base.concat(_tail)});
+      hRecon+=_bdRecTable({t:'t5',num:5,who:'HubSpot (usually)',rows:_rc.t5,mk:'diff',
+        title:'Active on both sides, price differs',
+        problem:'HubSpot’s deal amount and '+(_r5Rc?'what Recurly bills':'the app price')+' are $'+BD_REC_PRICE_TOL+' or more apart. Largest gaps first.',
+        todo:'set the HubSpot amount as the Suggested fix says. When HubSpot is higher it usually still holds an initiation fee, a term total or an old price; if it is Recurly that is wrong, fix it there instead. Rows that differ only by web traffic are set aside: nothing to fix.',
+        detail:_r5Rc?'Closed-won Signed/Paying in HubSpot AND active, paused or starting in the app, but HubSpot MRR (all the brand’s active deals) and Recurly MRR (Recurly plan $/mo + web traffic $/mo) are $'+BD_REC_PRICE_TOL+' or more apart, or Recurly has no figure for the brand. Brands Recurly does not bill yet (trial, starting later, paused) are in R6 instead. App MRR is in All columns for reference. Live pilots are left out. A rolled-over pilot often still carries its initiation fee; a duplicate active deal doubles the HubSpot side.'
+          :'Closed-won Signed/Paying in HubSpot AND active, paused or starting in the app, but HubSpot MRR (all the brand’s active deals) and app MRR (its app subscription price, per month) are $'+BD_REC_PRICE_TOL+' or more apart, or the app has no price. <strong>Recurly could not be read, so this compares with the app price.</strong> Live pilots are left out.',
+        cols:['name','links','hsMrr',_r5Rc?'recurlyMrr':'appMrr','diff','fixHint'],allCols:_base.concat(['diff','fixHint','why'],_tail)});
+      if(_r5Rc)hRecon+=_bdRecTable({t:'t6',num:6,who:'Recurly',rows:_rc.t6,mk:'hsMrr',
+        title:'Active on both sides, not billing yet in Recurly',
+        problem:'Recurly has these subscriptions in a trial, starting later or paused. Only the ⚠ rows, whose start or resume date has passed, need anything.',
+        todo:'for a ⚠ row, activate (or correct) the subscription in Recurly. The rest need nothing until billing starts.',
+        detail:'Closed-won Signed/Paying in HubSpot AND active in the app, but Recurly does not bill the brand yet. A timing gap rather than a price mismatch, so it is kept out of R5. Shows Recurly’s state, the day billing starts or resumes, and the plan’s list price per month then (web traffic is billed from the first invoice). ⚠ rows are listed first.',
+        empty:'every subscription is billing.',
+        cols:['name','links','rcState','rcStarts','hsMrr','rcPriceTxt'],allCols:_base.concat(['rcState','rcStarts','rcPriceTxt','rcGap'],_tail)});
     }
   }
   // The Tracker's sections and the Churn and Reconciliation tabs' are built into separate buffers

@@ -210,10 +210,8 @@ ck('the section is numbered C3',/<span class="bd-sec-n">C3<\/span><span class="b
 ck('  and sits between the churn rate and the type breakdown',
    bd.indexOf('id="bd-sec-churnrate"')<bd.indexOf('id="bd-sec-churnret"')&&
    bd.indexOf('id="bd-sec-churnret"')<bd.indexOf('id="bd-sec-churntype"'),true);
-ck('  with its nav entry in the same position',
-   (()=>{const n=[...bd.matchAll(/data-sec="(bd-sec-churn[a-z]*)"/g)].map(m=>m[1]);
-     return n.indexOf('bd-sec-churnret')===n.indexOf('bd-sec-churnrate')+1
-         && n.indexOf('bd-sec-churnret')===n.indexOf('bd-sec-churntype')-1;})(),true);
+ck('  but it is no longer shown (Alex, 2026-11-30): no nav entry, cut after it is built',
+   bd.indexOf('data-sec="bd-sec-churnret"')<0&&/hChurn=hChurn\.substring\(0,_c3At\);/.test(bd),true);
 // ── 7a. Churn-attribute filters ──────────────────────────────────────────
 // Every one of these is written at the churn review, so a survivor can never
 // carry one. A selection therefore narrows the NUMERATOR only.

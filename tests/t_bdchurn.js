@@ -180,11 +180,13 @@ ck('  so there is exactly one implementation',
 // Asserted so a future edit cannot quietly drop them: every churn section must
 // have a nav entry pointing at an id that exists.
 const navIds=[...bd.matchAll(/bdNavGo\(event,'(bd-sec-churn[a-z]*)'\)/g)].map(m=>m[1]);
-const secIds=[...bd.matchAll(/<section class="bd-sec" id="(bd-sec-churn[a-z]*)">/g)].map(m=>m[1]);
+// C3 (bd-sec-churnret) is still built, then cut (Alex, 2026-11-30): not a section on the page.
+const secIds=[...bd.matchAll(/<section class="bd-sec" id="(bd-sec-churn[a-z]*)">/g)].map(m=>m[1]).filter(id=>id!=='bd-sec-churnret');
 ck('every churn section has a nav link',secIds.filter(id=>navIds.indexOf(id)<0),[]);
 ck('and every churn nav link has a section',navIds.filter(id=>secIds.indexOf(id)<0),[]);
-ck('there are ten of them',[navIds.length,secIds.length],[10,10]);
-ck('  including the retention waterfall',navIds.indexOf('bd-sec-churnret')>=0,true);
+ck('there are nine of them',[navIds.length,secIds.length],[9,9]);
+ck('  C3, the retention waterfall, is gone from the menu',navIds.indexOf('bd-sec-churnret'),-1);
+ck('  and cut from the tab right after it is built',/hChurn=hChurn\.substring\(0,_c3At\);/.test(bd),true);
 ck('  including the new products section',navIds.indexOf('bd-sec-churnprod')>=0,true);
 ck('the churn group is revealed on the Churn tab',
    /var cn=document\.getElementById\('bd-nav-churn'\);if\(cn\)cn\.style\.display=\(t==='churn'\)\?'contents':'none';/.test(bd),true);

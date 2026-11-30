@@ -209,7 +209,7 @@ ck('Never Implemented: a Never Imp type, or no type and never live; Board Define
 ck('  the C3 switch defaults to Excluded, which drops NI churns from the grid',
   /var _bdRetNI='excl';/.test(bd)&&/var _rwCh=\(_bdRetNI==='excl'\)\?_apCh\.filter\(function\(dd\)\{return !_baIsNeverImpl\(dd\);\}\):_apCh;/.test(bd),true);
 ck('reconciliation rows carry the linked deal\u2019s create and close dates',[PM.t5[0].createDate!==undefined,typeof PM.t5[0].closeDate],[true,'string']);
-ck('  and HubSpot MRR, App MRR and Recurly MRR sit side by side',/\['hsMrr','HubSpot MRR','num'\],\['appMrr','App MRR','num'\],\['recurlyMrr','Recurly MRR','num'\]\]/.test(bd),true);
+ck('  and HubSpot MRR, App MRR and Recurly MRR sit side by side',/var _base=\['name','links','appIds','hsStatus','appStatus','hsMrr','appMrr','recurlyMrr'\]/.test(bd),true);
 // Recurly MRR on the page (2026-11-16): the sum over the row's brands Recurly knows.
 {
   const rcB=[ab(90,{name:'Billed',hubspotCompanyId:'r90',recurly:{mrr:1850,basis:'invoice',subs:[{plan:'Core',state:'active',mrr:1850,basis:'invoice',planMo:1350,traffic:500}]}}),
@@ -269,7 +269,7 @@ ck('  and HubSpot MRR, App MRR and Recurly MRR sit side by side',/\['hsMrr','Hub
   ck('R6: a start date already passed is flagged and sorted first',R6o.map(r=>[r.name,r.rcOverdue,r.rcState]),[['Stuck',true,'\u26a0 start date passed \u2014 check Recurly'],['Big',false,'starts later']]);
   ck('% Paused reads Recurly (brands once each), HubSpot only when Recurly is down',/var _k=_baRcClass|var k=_baRcClass\(b\);if\(!k\|\|k==='ended'\)return;_pzLive\+\+;/.test(bd)&&/_bdChips\(\['hubspot'\]\)/.test(bd),true);
   ck('  the goal dialog takes section 01\u2019s ALL-TIME ARR, whatever its date filter',/BD\._signedArr=_rAll\?_rAll\.arr:\(_baSum\?_baSum\.arr:null\);/.test(bd)&&/var _rAll=_ba\?_baSummaryRc\(_ba\.brands,_ba\.meta\):null;/.test(bd),true);
-  ck('  the header says what it nets',/net \(HubSpot \\u2212 '\+\(_bdRecVs\|\|'app'\)\+' MRR\)/.test(bd)&&/_bdRecVs=_r5Rc\?'Recurly':'app';/.test(bd),true);
+  ck('  the header says what it nets',/' total gap'/.test(bd)&&/Gap \(HubSpot (\\u2212|\u2212) Recurly\)/.test(bd)&&/_bdRecVs=_r5Rc\?'Recurly':'app';/.test(bd),true);
   ck('the freshness note says where Recurly MRR comes from, and when it is stale or down',/Recurly MRR is '\+\(_rcm\.stale\?/.test(bd)&&/'Recurly MRR is unavailable \('/.test(bd),true);
 }
 ck('test accounts are an explicit list',/var BD_APP_TEST_BRANDS=\['FrontrowMD Demo Account','Vincent',"Lane's 6\/3 Test",'Example Brand Name'\];/.test(bd),true);
@@ -714,7 +714,7 @@ function pageToggleTests(){
   ck('each Reconciliation anchor has a count slot',[1,2,3,4,5,6].every(i=>new RegExp('bd-sec-rec'+i+"'\\)\">[^<]+<span class=\"bd-rec-n\" id=\"bd-rec-n"+i+'"></span></a>').test(bd)),true);
   ck('  filled as "(N)" from the six tables after each render, blank without app data',
     /_bdRecCounts=\[_rc\.t1\.length,_rc\.t2\.length,_rc\.t3\.length,_rc\.t4\.length,_rc\.t5\.length,_rc\.t6\.length\];/.test(bd)&&/\[1,2,3,4,5,6\]\.forEach/.test(bd)&&/c\.textContent=_bdRecCounts\?'\('\+_bdRecCounts\[i-1\]\+'\)':'';/.test(bd),true);
-  ck('  and the tab opens with a Data freshness line',/<strong style="color:var\(--navy\)">Data freshness:<\/strong> HubSpot deals and their company links are live on every load/.test(bd),true);
+  ck('  and the tab opens with a Data freshness line',/<summary>How fresh is this data\?<\/summary>HubSpot deals and their company links are live on every load/.test(bd),true);
   ck('C1/C2 keep the APP snapshot book, apart from section 02\u2019s',[ex.app['2026-10'].b,!!ex.snap['2026-10']&&ex.snap['2026-10'].b!==9],[9,true]);
 }
 
@@ -734,7 +734,7 @@ function pageToggleTests(){
   const ok=await W.fetchBdApp(env);
   ck('a good read returns every page\u2019s brands',ok.brands.length,4);
   ck('the page keeps an error as an error',/BD\.app=\(d&&!d\.error&&d\.brands&&d\.brands\.length\)\?d:\{error:/.test(bd),true);
-  ck('  and shows a band, not numbers, while _ba is missing',/if\(!_baSum\)\{h\+=_baBand\(/.test(bd)&&/if\(!_ba\)hRecon\+=_baBand\(/.test(bd)&&/if\(!_ba\)hChurn=hChurn\.substring\(0,_hChurnAppAt\)/.test(bd),true);
+  ck('  and shows a band, not numbers, while _ba is missing',/if\(!_baSum\)\{h\+=_baBand\(/.test(bd)&&/if\(!_ba\)hRecon\+=_recFresh\+_baBand\(/.test(bd)&&/if\(!_ba\)hChurn=hChurn\.substring\(0,_hChurnAppAt\)/.test(bd),true);
   ck('both reads start together, and Refresh repeats both',/function doLogin\(\)\{\n  bdFetchApp\(\);/.test(bd)&&/bdFetchApp\(\);    \/\/ and the app brand book, in parallel/.test(bd),true);
   // Summary row order and Future ARR (Alex, 2026-11-11).
   ck('row 1: Active Brands, Current ARR, Current MRR, Avg ACV, Future ARR, Future MRR',[...new Set([...bd.matchAll(/_kt\('bd-dark(?: bd-fut)?','([^']+)'/g)].map(m=>m[1]))],['Active Brands','Current ARR','Current MRR','Avg ACV','Future ARR','Future MRR']);
