@@ -8,7 +8,7 @@ const ck=(n,g,w)=>{const ok=JSON.stringify(g)===JSON.stringify(w);console.log((o
 const src=fs.readFileSync(process.env.WORKER_SRC||'worker.js','utf8');
 const W={console:{log(){},warn(){},error(){}},TextEncoder,TextDecoder,TransformStream,ReadableStream,Response,setTimeout};
 vm.createContext(W);
-vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{chatTier,chatResolveWindow,chatContextLine,chatMonthChunks,chatCheckHistory,chatApplyEvent,chatRun,chatToolAdPerformance,chatToolSignedBrands,chatToolDemoCounts,chatRateCheck,chatRateRefund,chatToolChurnWaterfall,handleChatSave,handleChatList,handleChatGet,handleChatDelete,signBookList,signBookCount,chatCleanTurn,handleChat,handleChatFeedback,azCacheKey,CHAT_TOOLS,CHAT_SYSTEM,CHAT_MODELS,CHAT_DAILY_LIMIT,fmt,todayET});',W);
+vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{chatTier,chatResolveWindow,chatContextLine,chatMonthChunks,chatCheckHistory,chatApplyEvent,chatRun,chatToolAdPerformance,chatToolSignedBrands,chatToolDemoCounts,chatRateCheck,chatRateRefund,chatToolChurnWaterfall,handleChatSave,handleChatList,handleChatGet,handleChatDelete,signBookList,signBookCount,chatCleanTurn,handleChat,handleChatFeedback,azCacheKey,azCreativeHoles,CHAT_TOOLS,CHAT_SYSTEM,CHAT_MODELS,CHAT_DAILY_LIMIT,fmt,todayET});',W);
 W.sleep=async()=>{};
 vm.runInContext(fn(src,'jr')+';globalThis.jr=jr;',W);
 
@@ -74,6 +74,18 @@ ck('naming clinician returns its rows',cl.rows.map(r=>r.name),['K']);
 ck('fatigue flags come through',cr.rows[0].fatigued,true);
 const nc=await W.chatToolAdPerformance(env,{window:'7d',level:'channel'});
 ck('an uncached window says so instead of rebuilding',nc.notCached,true);
+// A spending channel with an empty creative list is a failed fetch, not "no ads".
+ck('no creative holes in a full payload',W.azCreativeHoles(AZ.data),[]);
+const HOLE={t:Date.now(),data:{period:{from:'2026-11-01',to:'2026-11-30'},channels:{
+  meta:{label:'Meta',spend:41512,creatives:[],campaigns:[{name:'C',spend:41512}]},
+  tiktok:{label:'TikTok',spend:0,creatives:[]},
+  google:{label:'Google',spend:6840,creatives:[{name:'G',spend:6840}]}}}};
+ck('  a spending channel with no creatives is a hole; a zero-spend one is not',W.azCreativeHoles(HOLE.data),['meta']);
+store[W.azCacheKey('lastMonth',null,null,null,null)]=JSON.stringify(HOLE);
+const hc=await W.chatToolAdPerformance(env,{window:'lastMonth',level:'creative',channel:'meta'});
+ck('  the chat is told the creative list fell short',[hc.creativeGap&&hc.creativeGap.channels,/NOT evidence that no ads ran/.test(hc.creativeGap&&hc.creativeGap.note)],[['meta'],true]);
+ck('  and only at creative level',(await W.chatToolAdPerformance(env,{window:'lastMonth',level:'campaign',channel:'meta'})).creativeGap,undefined);
+ck('every analyzer cache writer checks for creative holes',(src.match(/= azCreativeHoles\((result|fresh)\)/g)||[]).length,3);
 ck('a bad window is an error',!!(await W.chatToolAdPerformance(env,{window:'allTime',level:'channel'})).error,true);
 
 // signed_brands reads the sign book (one cached book for every range).

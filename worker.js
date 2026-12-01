@@ -1329,6 +1329,20 @@ function azCacheKey(win, from, to, vsFrom, vsTo) {
 // These aggregate months of history, so a half-hour-old view is accurate enough;
 // the short TTL exists for windows that move intraday.
 function azCacheTtlMs(win) { return AZ_PRECOMPUTED_WINDOWS.includes(win) ? 1800000 : 120000; }
+// Channels that SPENT in the window but came back with no creative rows. The
+// creative fetch is capped and swallows errors (it returns [] so the page still
+// loads), so one bad run of the facebook connector empties BOTH Meta's and
+// Clinician's creative tables while their campaigns and ad sets look fine.
+// No cache gate counted that: on 2026-12-01 a Last Month payload with 0 Meta
+// creatives against $41.5K of Meta spend was cached and served for an hour,
+// and the chat answered "no creative data for November". A fresh run returned
+// 46. Read straight off the payload, so the module-global SUBREQ race cannot
+// hide it.
+function azCreativeHoles(result) {
+  const chs = (result && result.channels) || {};
+  return Object.keys(chs).filter(c => { const x = chs[c] || {};
+    return (x.spend || 0) >= 50 && !((x.creatives || []).length); });
+}
 // How long a cache entry is KEPT, which is deliberately much longer than how
 // long it is considered FRESH. Freshness decides whether to rebuild; retention
 // decides whether there is anything to fall back on when the rebuild fails.
@@ -12131,7 +12145,12 @@ async function chatToolAdPerformance(env, input) {
   if (asc) rows = rows.filter(r => r[sortBy] != null && r[sortBy] > 0);
   rows.sort((a, b) => asc ? (a[sortBy] - b[sortBy]) : ((b[sortBy] || 0) - (a[sortBy] || 0)));
   const limit = Math.max(1, Math.min(50, parseInt(input.limit, 10) || 15));
-  return Object.assign(base, { level, channels: pick, sortBy, rowCount: rows.length, rows: rows.slice(0, limit) });
+  const out = Object.assign(base, { level, channels: pick, sortBy, rowCount: rows.length, rows: rows.slice(0, limit) });
+  if (level === 'creative') {
+    const holes = azCreativeHoles(d).filter(c => pick.includes(c));
+    if (holes.length) out.creativeGap = { channels: holes, note: 'These channels spent in this window but the cached creative list is empty: the creative fetch fell short on that run, so this is NOT evidence that no ads ran. Say so, and suggest opening the Ad Analyzer on this window to rebuild it.' };
+  }
+  return out;
 }
 
 async function chatToolMonthlyAdSpend(env) {
@@ -13881,6 +13900,8 @@ export default {
           // small gap, and worth keeping over serving nothing.
           const ok = !SUBREQ.exhausted && !SUBREQ.windsorDropped
                      && SUBREQ.softFail <= AZ_CRON_SOFTFAIL_TOLERANCE;
+          const _holes = azCreativeHoles(result);
+          if (_holes.length) { console.warn(`cron warm ${win}: NOT caching — no creatives for spending channel(s): ${_holes.join(', ')}`); continue; }
           if (!ok) { console.warn(`cron warm ${win}: NOT caching — ${subreqSummary()}`); continue; }
           if (SUBREQ.softFail) console.warn(`cron warm ${win}: caching WITH ${SUBREQ.softFail} soft failure(s) — ${subreqSummary()}`);
           if (env.CONTENT_STORE) {
@@ -14531,6 +14552,8 @@ export default {
               // Same health gate as the cron: never warm the cache with a
               // payload that is missing rows, or every reader inherits the gap.
               const ok = !SUBREQ.exhausted && !SUBREQ.windsorDropped && SUBREQ.softFail <= AZ_CRON_SOFTFAIL_TOLERANCE;
+              const _holes = azCreativeHoles(fresh);
+              if (_holes.length) { console.warn(`bg refresh ${_azWin}: NOT caching — no creatives for spending channel(s): ${_holes.join(', ')}`); return; }
               if (!ok) { console.warn(`bg refresh ${_azWin}: NOT caching — ${subreqSummary()}`); return; }
               if (env.CONTENT_STORE) {
                 const blob = JSON.stringify({ t: Date.now(), data: fresh });
@@ -14566,8 +14589,10 @@ export default {
         // concurrent request can zero these mid-flight and make a degraded run look
         // clean. A per-request counter is the real fix; until then the short TTL
         // bounds how long any missed degradation can persist.
+        const _azHoles = azCreativeHoles(result);
         const _azOk = !SUBREQ.exhausted && !SUBREQ.windsorDropped
-                      && SUBREQ.softFail <= AZ_CRON_SOFTFAIL_TOLERANCE;
+                      && SUBREQ.softFail <= AZ_CRON_SOFTFAIL_TOLERANCE && !_azHoles.length;
+        if (_azHoles.length) console.warn(`NOT caching analyzer payload (${_azWin}) — no creatives for spending channel(s): ${_azHoles.join(', ')}`);
         // Connectors Windsor refused (not connected): named on the payload so the
         // page can say why a channel is empty instead of implying no spend.
         if (result && Object.keys(SUBREQ.unavail || {}).length) result.unavailableConnectors = Object.assign({}, SUBREQ.unavail);
@@ -14582,6 +14607,9 @@ export default {
           const _chOf = (x) => Object.keys((x && x.channels) || {});
           const _lost = _chOf(_azStale.data).filter(c => _chOf(result).indexOf(c) < 0);
           if (_lost.length) return _azServeStale(`live run lost channel(s): ${_lost.join(', ')}`);
+          // Same for a lost creative list, when the older payload still has it.
+          const _staleHas = _azHoles.filter(c => ((((_azStale.data.channels || {})[c]) || {}).creatives || []).length);
+          if (_staleHas.length) return _azServeStale(`live run lost creatives for: ${_staleHas.join(', ')}`);
         }
         if (env.CONTENT_STORE && _azOk) {
           kvOp();
