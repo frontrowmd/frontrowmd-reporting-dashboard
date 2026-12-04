@@ -13846,6 +13846,8 @@ const INTRANET_USER_AGENT = 'frontrowmd-marketing-dashboard/1.0';   // workers.d
 const INTRANET_CACHE_SEC = 1800;                  // the reads this push owns; shared reads keep their own caches
 const INTRANET_BILLING_REBUILD_SEC = 86400;       // the Billing tab copy: rebuilt at most once a day
 const INTRANET_BILLING_MAX_AGE_SEC = 3 * 86400;   // any older and revenue growth goes out as "—"
+const INTRANET_BILLING_RETRY_SEC = 4 * 3600;      // after a failed rebuild, the next try waits this long (not every push)
+const INTRANET_BILLING_TRY = 'intranet_billing_try_v1';   // { t, error? }: the last rebuild this push started
 const INTRANET_ACTIVE_HIST = 'intranet_active_hist_v1';   // { 'YYYY-MM-DD': Active Brands }, for its delta
 const INTRANET_ACTIVE_HIST_DAYS = 70;
 
@@ -14074,17 +14076,50 @@ async function intranetSignedPerDemo(env, book, today) {
 // Invoiced revenue growth from the BD Tracker's Billing tab copy (card 3565:
 // net invoiced per brand per complete month). Complete months rarely move, and
 // a rebuild is a one to two minute Metabase run on the shared warehouse, so it
-// is rebuilt at most daily. The month totals are the Billing tab's own: every
-// brand, pilots included.
+// is rebuilt at most daily, and after a failed rebuild not again for
+// INTRANET_BILLING_RETRY_SEC (it used to retry on every push, every 15
+// minutes). Each try is recorded in KV before it starts, so a run that never
+// returns still counts, and its failure is logged with the reason. The month
+// totals are the Billing tab's own: every brand, pilots included.
 async function intranetRevenue(env) {
+  const kv = env.CONTENT_STORE;
+  const iso = ms => new Date(ms).toISOString();
   let hit = null;
-  try { kvOp(); hit = await env.CONTENT_STORE.get(BD_WF_LAST, 'json'); } catch (_) { hit = null; }
+  try { kvOp(); hit = await kv.get(BD_WF_LAST, 'json'); } catch (_) { hit = null; }
   let d = hit && hit.data, t = hit && hit.t;
+  let tried = null;   // the try that explains an old copy, for the error below
   if (!d || !t || Date.now() - t > INTRANET_BILLING_REBUILD_SEC * 1000) {
-    d = await fetchBdWaterfall(env, true);   // on a Metabase failure: the last good copy, marked stale
-    t = d.stale ? Date.parse(d.stale.asOf) : Date.now();
+    try { kvOp(); tried = await kv.get(INTRANET_BILLING_TRY, 'json'); } catch (_) { tried = null; }
+    if (!(tried && tried.t && Date.now() - tried.t < INTRANET_BILLING_RETRY_SEC * 1000)) {
+      const note = async v => { try { kvOp(); await kv.put(INTRANET_BILLING_TRY, JSON.stringify(v), { expirationTtl: 7 * 86400 }); } catch (_) { /* best effort */ } };
+      tried = { t: Date.now() };
+      await note(tried);
+      let fresh = null, error = null;
+      try { fresh = await fetchBdWaterfall(env, true); }   // on a Metabase failure: the last good copy, marked stale
+      catch (e) { error = String((e && e.message) || e).slice(0, 300); }
+      if (fresh && !fresh.stale) { d = fresh; t = Date.now(); await note({ t: tried.t, ok: true }); tried = null; }
+      else {
+        if (fresh) {
+          error = String(fresh.stale.error || 'unknown error').slice(0, 300);
+          const st = Date.parse(fresh.stale.asOf);
+          if (!t || st > t) { d = fresh; t = st; }
+        }
+        tried.error = error;
+        await note(tried);
+        console.error('intranet push: the Billing tab rebuild failed — ' + error + ' (next try after ' + iso(tried.t + INTRANET_BILLING_RETRY_SEC * 1000) + ')');
+      }
+    }
   }
-  if (Date.now() - t > INTRANET_BILLING_MAX_AGE_SEC * 1000) throw new Error('the newest Billing tab copy is from ' + new Date(t).toISOString());
+  if (!d || !t || Date.now() - t > INTRANET_BILLING_MAX_AGE_SEC * 1000) {
+    let why = d && t ? 'the newest Billing tab copy is from ' + iso(t) : 'there is no Billing tab copy';
+    if (tried && tried.t) {
+      const next = 'next try after ' + iso(tried.t + INTRANET_BILLING_RETRY_SEC * 1000);
+      why += tried.error ? '; the rebuild at ' + iso(tried.t) + ' failed (' + next + '): ' + tried.error
+        : tried.ok ? '; the rebuild at ' + iso(tried.t) + ' worked but its copy was not saved (' + next + ')'
+        : '; the rebuild started at ' + iso(tried.t) + ' never finished (' + next + ')';
+    }
+    throw new Error(why);
+  }
   const months = d.months || [];
   if (months.length < 2 || !Array.isArray(d.brands)) throw new Error('the Billing tab copy has fewer than two months');
   const total = i => d.brands.reduce((s, b) => s + ((b.a && b.a[i] != null) ? b.a[i] : 0), 0);

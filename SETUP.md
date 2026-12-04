@@ -122,6 +122,11 @@ company metrics to the intranet's homepage stats bar: `intranetPush` in
   (a key that stops arriving keeps showing its last value).
 - Results are logged as `intranet push: …` in Workers Logs (saved count, new
   keys, or why it was refused). Tests: `tests/t_intranet.js`.
+- `revenue_growth_pct` comes from the BD Tracker's Billing tab copy, rebuilt
+  at most once a day (a 1–2 minute Metabase run). A failed rebuild is logged as
+  `intranet push: the Billing tab rebuild failed — <reason>` and not tried
+  again for 4 hours (`INTRANET_BILLING_RETRY_SEC`); a copy over 3 days old
+  goes out as "—".
 
 ## Updating Monthly Budgets
 

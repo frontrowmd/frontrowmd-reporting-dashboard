@@ -11,7 +11,7 @@ const logs=[];
 const say=k=>(...a)=>logs.push(k+' '+a.join(' '));
 const W={console:{log:say('log'),warn:say('warn'),error:say('error')},TextEncoder,TextDecoder,TransformStream,ReadableStream,Response,setTimeout,URL};
 vm.createContext(W);
-vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql});',W);
+vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql,intranetRevenue,BD_WF_LAST,INTRANET_BILLING_TRY,INTRANET_BILLING_RETRY_SEC,INTRANET_BILLING_REBUILD_SEC});',W);
 
 // ── The intranet's rules, from its contract ─────────────────────────────────
 const KEY=/^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -179,6 +179,81 @@ W.intranetGather=async()=>({widgets:FULL.widgets});
 await W.intranetPush(ENV);
 const part=calls.length?JSON.parse(calls[0].init.body):null;
 ck('a partial read still sends all eight, the unread ones as "—"',part&&part.metrics.map(m=>m.value_display),['\u2014','878.8M','199.0M','\u2014','\u2014','\u2014','\u2014','\u2014']);
+
+// ── 11. Revenue growth: the Billing tab rebuild ─────────────────────────────
+// A failed rebuild is tried again after INTRANET_BILLING_RETRY_SEC, not on every
+// push, and why it failed is logged and carried in the "unavailable" reason.
+const H1=3600e3,D1=86400e3;
+const kvStore=()=>{const m=new Map();return {m,get:async(k,type)=>{const v=m.get(k);return v==null?null:(type==='json'?JSON.parse(v):v);},put:async(k,v)=>{m.set(k,String(v));}};};
+const copy=(ageMs)=>JSON.stringify({t:Date.now()-ageMs,data:{months:['2026-10','2026-11'],brands:[{a:[100,110]},{a:[50,null]},{}]}});
+let rebuilds=0,atStart=null,rebuild=null;
+W.fetchBdWaterfall=async(env,fresh)=>{rebuilds++;atStart=env.CONTENT_STORE?await env.CONTENT_STORE.get(W.INTRANET_BILLING_TRY,'json'):null;return rebuild(env,fresh);};
+const staleAnswer=(msg,asOfMs)=>async()=>({months:['2026-10','2026-11'],brands:[{a:[1,2]}],cached:true,stale:{error:msg,asOf:new Date(asOfMs).toISOString()}});
+const goodAnswer=async()=>({months:['2026-10','2026-11','2026-12'],brands:[{a:[100,200,300]}]});
+const revenue=async(env)=>{try{return {ok:await W.intranetRevenue(env)};}catch(e){return {err:e.message};}};
+ck('the retry wait is a few hours, not the 15-minute push',W.INTRANET_BILLING_RETRY_SEC>=2*3600&&W.INTRANET_BILLING_RETRY_SEC<W.INTRANET_BILLING_REBUILD_SEC,true);
+
+let kv=kvStore(),env={CONTENT_STORE:kv};
+kv.m.set(W.BD_WF_LAST,copy(2*H1));rebuilds=0;rebuild=goodAnswer;
+let rv=await revenue(env);
+ck('a copy under a day old is used as is, no rebuild',[rebuilds,rv.ok],[0,{inv:110,prevInv:150,month:'2026-11'}]);
+
+kv=kvStore();env={CONTENT_STORE:kv};
+const OLD=Date.now()-5*D1;
+kv.m.set(W.BD_WF_LAST,JSON.stringify({t:OLD,data:{months:['2026-10','2026-11'],brands:[{a:[1,2]}]}}));
+rebuilds=0;logs.length=0;rebuild=staleAnswer('Metabase /api/card/3565/query 500: boom',OLD);
+rv=await revenue(env);
+const rec=JSON.parse(kv.m.get(W.INTRANET_BILLING_TRY)||'null');
+ck('a copy too old starts one rebuild',rebuilds,1);
+ck('  recorded in KV BEFORE it runs (a run that never returns still counts)',[!!(atStart&&atStart.t),atStart&&atStart.error],[true,undefined]);
+ck('  and its failure recorded with the reason',[!!(rec&&rec.t),rec&&rec.error],[true,'Metabase /api/card/3565/query 500: boom']);
+ck('  logged as an error, with the reason and the next try',logs.some(l=>l.startsWith('error')&&/Billing tab rebuild failed — Metabase \/api\/card\/3565\/query 500: boom \(next try after \d{4}-/.test(l)),true);
+ck('  revenue growth unavailable, saying how old the copy is and why',[!!rv.err,/^the newest Billing tab copy is from \d{4}-.*; the rebuild at .* failed \(next try after .*\): Metabase .* boom$/.test(rv.err||'')],[true,true]);
+ck('  the copy age and next try come first, so the 300-character log cut keeps them',/^the newest Billing tab copy is from .*next try after \d{4}-/.test((rv.err||'').slice(0,140)),true);
+
+rebuilds=0;logs.length=0;
+rv=await revenue(env);
+ck('the next push does NOT rebuild again',rebuilds,0);
+ck('  but still says why (from the KV record)',/failed .*: Metabase .* boom$/.test(rv.err||''),true);
+ck('  and logs no new rebuild failure',logs.some(l=>/rebuild failed/.test(l)),false);
+
+kv.m.set(W.INTRANET_BILLING_TRY,JSON.stringify({t:Date.now()-W.INTRANET_BILLING_RETRY_SEC*1000-60e3,error:'old failure'}));
+rebuilds=0;rebuild=goodAnswer;logs.length=0;
+rv=await revenue(env);
+const rec2=JSON.parse(kv.m.get(W.INTRANET_BILLING_TRY)||'null');
+ck('once the wait is over it rebuilds again',rebuilds,1);
+ck('  and a good rebuild is used',rv.ok,{inv:300,prevInv:200,month:'2026-12'});
+ck('  recorded as worked, nothing logged',[rec2&&rec2.ok,rec2&&rec2.error,logs.some(l=>/rebuild failed/.test(l))],[true,undefined,false]);
+
+kv=kvStore();env={CONTENT_STORE:kv};
+kv.m.set(W.BD_WF_LAST,copy(2*D1));
+kv.m.set(W.INTRANET_BILLING_TRY,JSON.stringify({t:Date.now()-H1,error:'Metabase did not answer in time'}));
+rebuilds=0;
+rv=await revenue(env);
+ck('a copy one to three days old is still sent while the retry waits',[rebuilds,rv.ok&&rv.ok.inv],[0,110]);
+
+kv=kvStore();env={CONTENT_STORE:kv};
+rebuilds=0;logs.length=0;rebuild=async()=>{throw new Error('METABASE_API_KEY is not set');};
+rv=await revenue(env);
+ck('no copy at all and the rebuild throws: recorded, logged, unavailable',[rebuilds,JSON.parse(kv.m.get(W.INTRANET_BILLING_TRY)||'{}').error,logs.some(l=>/rebuild failed — METABASE_API_KEY is not set/.test(l)),/^there is no Billing tab copy; the rebuild at .* failed .*: METABASE_API_KEY is not set$/.test(rv.err||'')],[1,'METABASE_API_KEY is not set',true,true]);
+
+kv=kvStore();env={CONTENT_STORE:kv};
+kv.m.set(W.BD_WF_LAST,JSON.stringify({t:OLD,data:{months:['2026-10','2026-11'],brands:[]}}));
+kv.m.set(W.INTRANET_BILLING_TRY,JSON.stringify({t:Date.now()-10*60e3}));
+rebuilds=0;
+rv=await revenue(env);
+ck('a recent try with no outcome is reported as never finished, not retried',[rebuilds,/the rebuild started at .* never finished \(next try after /.test(rv.err||'')],[0,true]);
+
+kv=kvStore();env={CONTENT_STORE:kv};
+const NEWER=Date.now()-2*D1;
+kv.m.set(W.BD_WF_LAST,JSON.stringify({t:OLD,data:{months:['2026-10','2026-11'],brands:[{a:[1,2]}]}}));
+rebuilds=0;logs.length=0;rebuild=staleAnswer('timeout',NEWER);
+rv=await revenue(env);
+ck('a failed rebuild still uses a newer last-good copy it fell back to',[rebuilds,rv.ok&&rv.ok.inv,logs.some(l=>/rebuild failed — timeout/.test(l))],[1,2,true]);
+
+rebuilds=0;
+rv=await revenue({});
+ck('no KV binding: the KV calls never throw, the rebuild\u2019s fallback copy is used',[rebuilds,rv.ok&&rv.ok.inv],[1,2]);
 
 console.log(pass+' passed, '+fail+' failed');
 if(fail)process.exit(1);
