@@ -100,6 +100,29 @@ Each "tile" object follows this format:
 
 Edit `worker.js`, then run `wrangler deploy` again. Changes go live in seconds.
 
+## Intranet homepage metrics
+
+Every 15 minutes (cron `2,17,32,47 * * * *`) the worker sends a snapshot of
+company metrics to the intranet's homepage stats bar: `intranetPush` in
+`worker.js`, contract in the intranet repo's
+`docs/MARKETING_DASHBOARD_INTEGRATION.md`.
+
+- Settings: `INTRANET_URL` and `INTRANET_CLIENT_ID` are vars in `wrangler.toml`
+  (change `INTRANET_URL` there when the intranet gets a custom domain). The
+  Access service token's secret is set once with
+  `npx wrangler secret put INTRANET_CLIENT_SECRET`.
+- `compatibility_flags = ["global_fetch_strictly_public"]` is what lets the
+  fetch reach another Worker on this account (otherwise error 1042). Don't
+  replace it with a service binding: that skips Access, and the intranet
+  refuses anything without the service token.
+- **Changing the metrics** happens here, in `INTRANET_METRICS` and
+  `intranetPayload`, then deploy. A key is permanent: a new or renamed key
+  arrives on the intranet as a new, hidden metric that an admin names and turns
+  on in Admin → Homepage metrics. To retire one, hide it on the intranet first
+  (a key that stops arriving keeps showing its last value).
+- Results are logged as `intranet push: …` in Workers Logs (saved count, new
+  keys, or why it was refused). Tests: `tests/t_intranet.js`.
+
 ## Updating Monthly Budgets
 
 Edit the `BUDGET_BY_MONTH` object near the top of `worker.js`. Add new month entries as needed.

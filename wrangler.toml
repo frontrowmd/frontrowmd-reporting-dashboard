@@ -2,17 +2,32 @@ name = "frontrowmd-dashboard-api"
 main = "dist/worker.js"
 compatibility_date = "2024-01-01"
 no_bundle = true
+# global_fetch_strictly_public: fetch() goes out over the public internet. The
+# intranet push needs it: a plain fetch to another Worker on this account fails
+# with error 1042. Every other fetch here already goes to a public API.
+compatibility_flags = ["global_fetch_strictly_public"]
 
-# Warm the expensive analyzer windows. A Year to Date rebuild is ~60s+ of Windsor
-# fetches, which no browser request can wait out, so it is computed here and read
-# from KV by the dashboard.
+# "*/20": warm the expensive analyzer windows. A Year to Date rebuild is ~60s+ of
+# Windsor fetches, which no browser request can wait out, so it is computed here
+# and read from KV by the dashboard.
+# "2,17,32,47": send the company metrics to the intranet's homepage (intranetPush
+# in worker.js, which matches this string exactly as INTRANET_CRON). Off the
+# warm's minutes on purpose.
 [triggers]
-crons = ["*/20 * * * *"]
+crons = ["*/20 * * * *", "2,17,32,47 * * * *"]
+
+# The intranet the metrics go to (no trailing slash; it changes when the intranet
+# gets a custom domain) and its Cloudflare Access service token's Client ID (not
+# a secret). The token's Client Secret is the INTRANET_CLIENT_SECRET secret.
+[vars]
+INTRANET_URL = "https://frontrow-intranet.alex-5b6.workers.dev"
+INTRANET_CLIENT_ID = "71455f8b383b6a3ec02f1c3585d81626.access"
 
 # Secrets (set via: wrangler secret put SECRET_NAME)
 # TEAM_PASSWORD
 # WINDSOR_API_KEY
 # HUBSPOT_TOKEN
+# INTRANET_CLIENT_SECRET
 
 # KV namespace for content persistence
 # Create with: npx wrangler kv namespace create CONTENT_STORE

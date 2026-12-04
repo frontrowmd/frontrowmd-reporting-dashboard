@@ -6296,7 +6296,9 @@ async function fetchClinicianDealsByMonth(token, from, to) {
     const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0));
     let sliceTo = end.toISOString().slice(0, 10);
     if (sliceTo > to) sliceTo = to;
-    for (const deal of await fetchClinicianDeals(token, cur, sliceTo)) {
+    const part = await fetchClinicianDeals(token, cur, sliceTo);
+    if (part.partial) out.partial = true;   // a month whose read came back short (hsSearch's own flag)
+    for (const deal of part) {
       if (seen.has(deal.id)) continue;
       seen.add(deal.id);
       out.push(deal);
@@ -13783,6 +13785,396 @@ async function slackSweep(env) {
   if (retried) console.log('slack sweep: retried', retried, 'of', checked, 'matched reaction(s)');
 }
 
+// ─── Intranet homepage metrics (2026-12-04) ──────────────────────────────────
+// Every 15 minutes (INTRANET_CRON) this worker sends the company intranet
+// (frontrow-intranet, a separate Worker behind Cloudflare Access) a snapshot of
+// finished company numbers for the stats bar on its homepage. The intranet
+// never calls HubSpot, Recurly or Metabase itself. The contract is the intranet
+// repo's docs/MARKETING_DASHBOARD_INTEGRATION.md:
+//   POST {INTRANET_URL}/api/ingest/metrics, with the Access service token,
+//   { generated_at, metrics: [{ key, value_display, value_numeric, unit, delta_pct, delta_label }] }
+// All or nothing: one bad metric and the intranet saves none of them.
+//
+// The metrics are INTRANET_METRICS (Alex approved these eight on 2026-12-04).
+// A key is permanent: the intranet files values under it, and a renamed key
+// arrives there as a NEW metric, hidden until an admin names it and turns it on
+// (Admin → Homepage metrics). To add a metric, add it to INTRANET_METRICS and
+// to intranetPayload, deploy, then name it on the intranet. To drop one, hide
+// it on the intranet first: a key that stops arriving keeps its last value.
+//
+//   * Every metric goes in every push. One whose source could not be read goes
+//     as "—" with no numbers, so a stuck value cannot pass for a current one.
+//     When nothing at all could be read, nothing is sent, and the intranet's
+//     own "Data may be delayed" note takes over.
+//   * generated_at is the OLDEST read behind the numbers, so a source serving
+//     a last good copy ages the whole snapshot honestly. The one exception is
+//     the Billing tab's copy (revenue growth): it covers complete months only
+//     and is rebuilt once a day, so its age is not counted.
+//   * Company-level numbers only: no brand names and no dollar amounts.
+//   * Deltas are the relative change in percent (1 decimal), null when there is
+//     nothing to compare against. delta_label is null whenever delta_pct is.
+//
+// Settings: INTRANET_URL and INTRANET_CLIENT_ID are wrangler.toml vars, and
+// INTRANET_CLIENT_SECRET is a Worker secret (Alex sets it himself). The fetch
+// needs the global_fetch_strictly_public compatibility flag: without it, a
+// fetch to another Worker on this account fails with error 1042. Never use a
+// service binding for this: it would skip Access, and the intranet accepts
+// only the service token.
+const INTRANET_CRON = '2,17,32,47 * * * *';   // = wrangler.toml [triggers], character for character
+// Off the 20-minute ad warm's minutes (:00 :20 :40) on purpose: Cloudflare does
+// not say what happens when two cron expressions match the same minute.
+const INTRANET_METRICS = [
+  { key: 'active_brands', unit: 'brands' },               // BD Tracker Active Brands, today
+  { key: 'widget_views_total', unit: 'views' },           // every widget view since the data starts
+  { key: 'widget_views_30d', unit: 'views' },             // widget views, last 30 complete days
+  { key: 'brand_demos_goal_pct', unit: 'percent' },       // Regular Demos this month, % of the monthly goal
+  { key: 'clinician_signups_goal_pct', unit: 'percent' }, // Clinician Sign Ups this month, % of the monthly goal
+  { key: 'brands_signed_mtd', unit: 'brands' },           // Signed Brands this month (Growth Overview's count)
+  { key: 'signed_per_demo_pct', unit: 'percent' },        // Signed ÷ Demos, last complete month (Growth Overview)
+  { key: 'revenue_growth_pct', unit: 'percent' },         // invoiced revenue, last complete month vs the one before
+];
+// The monthly goals on the dashboard's goal bands (dashboard.html
+// GOAL_BRAND_REGULAR_DEMOS and GOAL_CLINICIAN_SIGNUPS). Change both places
+// together: tests/t_intranet.js fails when they differ.
+const INTRANET_GOAL_REGULAR_DEMOS = 150;
+const INTRANET_GOAL_CLINICIAN_SIGNUPS = 150;
+// The intranet's own rules (its worker/metrics.js), checked here before
+// sending, so a mistake is logged by name instead of coming back as a bare 400.
+const INTRANET_KEY_RE = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
+const INTRANET_MAX_LEN = { value_display: 24, unit: 20, delta_label: 40 };
+const INTRANET_USER_AGENT = 'frontrowmd-marketing-dashboard/1.0';   // workers.dev can refuse a request without one
+const INTRANET_CACHE_SEC = 1800;                  // the reads this push owns; shared reads keep their own caches
+const INTRANET_BILLING_REBUILD_SEC = 86400;       // the Billing tab copy: rebuilt at most once a day
+const INTRANET_BILLING_MAX_AGE_SEC = 3 * 86400;   // any older and revenue growth goes out as "—"
+const INTRANET_ACTIVE_HIST = 'intranet_active_hist_v1';   // { 'YYYY-MM-DD': Active Brands }, for its delta
+const INTRANET_ACTIVE_HIST_DAYS = 70;
+
+// 'YYYY-MM-DD' moved by n days.
+function intranetDay(day, n) { return fmt(new Date(Date.parse(day + 'T00:00:00Z') + n * 86400000)); }
+// The same day last month, clamped to that month's length (Mar 31 → Feb 28),
+// as computeWindows clamps the prior Month to Date window.
+function intranetSameDayLastMonth(day) {
+  const [y, m, d] = day.split('-').map(Number);
+  const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+  const last = new Date(Date.UTC(py, pm, 0)).getUTCDate();
+  return py + '-' + String(pm).padStart(2, '0') + '-' + String(Math.min(d, last)).padStart(2, '0');
+}
+const intranetRound1 = v => { const r = Math.round(v * 10) / 10; return r === 0 ? 0 : r; };   // never -0
+// Relative change in percent, 1 decimal; null without a base to compare against.
+function intranetDelta(cur, base) {
+  if (!Number.isFinite(cur) || !Number.isFinite(base) || base <= 0) return null;
+  return intranetRound1((cur - base) / base * 100);
+}
+// 1742 → '1,742'
+function intranetCount(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+// 878779355 → '878.8M', 1.2e9 → '1.2B', 12345 → '12.3K'; under 10,000 a plain count.
+// The 0.99995 keeps 999,960,000 from reading '1000.0M'.
+function intranetBig(n) {
+  for (const [u, s] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']]) {
+    if (n >= u * 0.99995 && (u > 1e3 || n >= 1e4)) return (n / u).toFixed(1) + s;
+  }
+  return intranetCount(n);
+}
+const intranetPct = v => Math.round(v) + '%';   // 27.3 → '27%' (the dashboard's own rounding)
+function intranetSignedPct(v) { const r = intranetRound1(v); return (r > 0 ? '+' : '') + r.toFixed(1) + '%'; }   // 6.1 → '+6.1%'
+
+// The push's body from what intranetGather read. Pure, so the tests can check
+// every key, length and type. Each r.<source> is null when that source could
+// not be read; asOf is when the numbers were read from their sources.
+function intranetPayload(r, asOf) {
+  r = r || {};
+  const got = {};
+  const put = (key, numeric, display, delta, label) => {
+    got[key] = { value_display: display, value_numeric: numeric, delta_pct: delta, delta_label: delta == null ? null : label };
+  };
+  const a = r.active;
+  if (a && Number.isFinite(a.n)) put('active_brands', a.n, intranetCount(a.n), intranetDelta(a.n, a.prev), 'vs same day last month');
+  const w = r.widgets;
+  if (w && Number.isFinite(w.total)) put('widget_views_total', w.total, intranetBig(w.total), intranetDelta(w.total, w.totalBefore), 'vs 30 days ago');
+  if (w && Number.isFinite(w.last30)) put('widget_views_30d', w.last30, intranetBig(w.last30), intranetDelta(w.last30, w.prev30), 'vs prior 30 days');
+  const goal = (key, x, target) => {
+    if (!x || !Number.isFinite(x.cur)) return;
+    const p = x.cur / target * 100;
+    put(key, intranetRound1(p), intranetPct(p), intranetDelta(x.cur, x.prior), 'vs same days last month');
+  };
+  goal('brand_demos_goal_pct', r.demos, INTRANET_GOAL_REGULAR_DEMOS);
+  goal('clinician_signups_goal_pct', r.signups, INTRANET_GOAL_CLINICIAN_SIGNUPS);
+  const s = r.signed;
+  if (s && Number.isFinite(s.cur)) put('brands_signed_mtd', s.cur, intranetCount(s.cur), intranetDelta(s.cur, s.prior), 'vs same days last month');
+  const q = r.rate;   // the last complete month and the one before
+  if (q && Number.isFinite(q.signed) && q.demos > 0) {
+    const p = q.signed / q.demos * 100;
+    const pp = (Number.isFinite(q.prevSigned) && q.prevDemos > 0) ? q.prevSigned / q.prevDemos * 100 : null;
+    put('signed_per_demo_pct', intranetRound1(p), intranetPct(p), intranetDelta(p, pp), 'vs prior month');
+  }
+  const v = r.revenue;   // net invoiced: the last complete month and the one before
+  if (v && Number.isFinite(v.inv) && v.prevInv > 0) {
+    const g = (v.inv - v.prevInv) / v.prevInv * 100;
+    put('revenue_growth_pct', intranetRound1(g), intranetSignedPct(g), null, null);
+  }
+  const metrics = INTRANET_METRICS.map(m => Object.assign({ key: m.key },
+    got[m.key] || { value_display: '—', value_numeric: null, delta_pct: null, delta_label: null }, { unit: m.unit }));
+  return { generated_at: new Date(asOf).toISOString(), metrics };
+}
+
+// The intranet's checks on a push (cleanIngest in its worker/metrics.js), as a
+// list of every problem; empty means it would be accepted.
+function intranetProblems(body) {
+  const list = body && body.metrics;
+  if (!Array.isArray(list) || list.length < 1 || list.length > 50) return ['send 1 to 50 metrics'];
+  const out = [];
+  if (body.generated_at != null && (typeof body.generated_at !== 'string' || isNaN(Date.parse(body.generated_at)))) out.push('generated_at is not an ISO 8601 time');
+  const seen = new Set();
+  list.forEach((m, i) => {
+    const name = (m && typeof m.key === 'string' && m.key) || ('metrics[' + i + ']');
+    if (!m || typeof m !== 'object' || Array.isArray(m)) { out.push(name + ': not an object'); return; }
+    if (typeof m.key !== 'string' || !INTRANET_KEY_RE.test(m.key)) out.push(name + ': key must be 1 to 64 of a-z 0-9 . _ - starting with a letter or number');
+    else if (seen.has(m.key)) out.push(name + ': key sent twice');
+    seen.add(m.key);
+    ['value_numeric', 'delta_pct'].forEach(f => {
+      if (m[f] != null && !(typeof m[f] === 'number' && Number.isFinite(m[f]))) out.push(name + ': ' + f + ' must be a number or null');
+    });
+    Object.keys(INTRANET_MAX_LEN).forEach(f => {
+      if (m[f] != null && (typeof m[f] !== 'string' || m[f].length > INTRANET_MAX_LEN[f])) out.push(name + ': ' + f + ' must be text of ' + INTRANET_MAX_LEN[f] + ' characters or fewer');
+    });
+    if (m.value_display == null && m.value_numeric == null) out.push(name + ': no value');
+  });
+  return out;
+}
+
+// Active Brands' history: one value per day (that day's latest), 70 days, so
+// the delta can compare with the same day last month. Nothing else keeps a
+// past Active Brands count, so the delta stays null for the first month.
+function intranetActiveHistory(hist, today, n) {
+  const keep = intranetDay(today, -INTRANET_ACTIVE_HIST_DAYS);
+  const out = {};
+  Object.keys(hist || {}).forEach(d => { if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= keep && d < today && Number.isFinite(hist[d])) out[d] = hist[d]; });
+  if (Number.isFinite(n)) out[today] = n;
+  const prev = out[intranetSameDayLastMonth(today)];
+  return { hist: out, prev: prev == null ? null : prev };
+}
+
+// ── the reads ──
+// Each returns its figures with asOf (when they were read from the source) or
+// throws; intranetGather logs a failure and carries on with the rest.
+
+// BD Tracker Active Brands: the chat's BD Tracker summary (its own 10-minute
+// copy), kept 30 minutes here because the push runs every 15.
+async function intranetActiveBrands(env, today) {
+  const s = await kvCachedFetch(env, 'intranet_active_v1_' + today, INTRANET_CACHE_SEC, async () => {
+    const x = await chatToolBdSummary(env);
+    if (!x || x.error || !Number.isFinite(x.activeBrands)) throw new Error((x && x.error) || 'no Active Brands in the BD Tracker summary');
+    return { n: x.activeBrands, recurly: x.source === 'Recurly', asOf: x.asOf };
+  });
+  if (!s) throw new Error('the BD Tracker summary could not be read');
+  let hist = {};
+  try { kvOp(); hist = (await env.CONTENT_STORE.get(INTRANET_ACTIVE_HIST, 'json')) || {}; } catch (_) { hist = {}; }
+  // Only Recurly's count goes into the history: when Recurly could not be read
+  // the summary falls back to the app's own count, a different basis that would
+  // skew next month's delta.
+  const h = intranetActiveHistory(hist, today, s.recurly ? s.n : null);
+  if (s.recurly) {
+    try { kvOp(); await env.CONTENT_STORE.put(INTRANET_ACTIVE_HIST, JSON.stringify(h.hist)); }
+    catch (e) { console.warn('intranet push: Active Brands history not saved —', e && e.message); }
+  }
+  return { n: s.n, prev: h.prev, asOf: s.asOf };
+}
+
+// Widget impressions: every widget view (sticker, quant, brand, ClinicianAI,
+// reviews, analysis) in the warehouse's daily widget usage table, which starts
+// 2025-12-01 and fills in during the day, so only complete days count, through
+// yesterday. `y` is always fmt() output, never request input.
+function intranetWidgetSql(y) {
+  return `select
+  sum(iff(day <= '${y}'::date, views, 0)) as total,
+  sum(iff(day <= dateadd(day, -30, '${y}'::date), views, 0)) as total_before,
+  sum(iff(day > dateadd(day, -30, '${y}'::date) and day <= '${y}'::date, views, 0)) as last30,
+  sum(iff(day > dateadd(day, -60, '${y}'::date) and day <= dateadd(day, -30, '${y}'::date), views, 0)) as prev30,
+  to_char(max(day), 'YYYY-MM-DD') as last_day
+from analytics_production.marts.fct_daily_widget_usage
+where usage_type like 'widget_view:%'`;
+}
+async function intranetWidgetViews(env) {
+  const y = fmt(yesterdayET());
+  const d = await kvCachedFetch(env, 'intranet_widgets_v1_' + y, INTRANET_CACHE_SEC, async () => {
+    const t0 = new Date().toISOString();
+    const x = (await mbQuery(env, intranetWidgetSql(y)))[0] || {};
+    const o = { total: Number(x.TOTAL), totalBefore: Number(x.TOTAL_BEFORE), last30: Number(x.LAST30), prev30: Number(x.PREV30),
+      lastDay: String(x.LAST_DAY || ''), asOf: t0 };
+    if (!(o.total > 0)) throw new Error('no widget views came back');
+    return o;
+  });
+  if (!d) throw new Error('the widget views query failed');
+  // When the warehouse has not reached yesterday yet, the figures stop short,
+  // and the snapshot is only as current as the last day the table has.
+  if (d.lastDay && d.lastDay < y) return Object.assign({}, d, { asOf: new Date(toMsET(d.lastDay, true)).toISOString() });
+  return d;
+}
+
+// Regular Demos this month and over the same days last month: the Brand
+// Dashboard's Key Metrics headline (processScheduledContacts' regularTotal).
+async function intranetRegularDemos(env, w) {
+  const tok = env.HUBSPOT_TOKEN;
+  if (!tok) throw new Error('HubSpot is not configured');
+  const t0 = new Date().toISOString();
+  const cur = await fetchScheduledContacts(tok, w.current.from, w.current.to);
+  const prior = await fetchScheduledContacts(tok, w.prior.from, w.prior.to);
+  if (cur.partial || prior.partial) throw new Error('a HubSpot read came back short');
+  return { cur: processScheduledContacts(cur).regularTotal, prior: processScheduledContacts(prior).regularTotal, asOf: t0 };
+}
+
+// Clinician Sign Ups this month and over the same days last month: the
+// Clinician Dashboard's Key Metrics count (composition.submission.contacts),
+// read the way /api/clinician reads it. A sign up is dated by when its
+// credentials were completed, so it can sit on a deal created months earlier:
+// hence every clinician deal since CLINICIAN_HISTORY_FROM. About a hundred
+// HubSpot calls, so kept 30 minutes.
+async function intranetClinicianSignUps(env, w, today) {
+  const tok = env.HUBSPOT_TOKEN;
+  if (!tok) throw new Error('HubSpot is not configured');
+  const d = await kvCachedFetch(env, 'intranet_cln_v1_' + today, INTRANET_CACHE_SEC, async () => {
+    const t0 = new Date().toISOString();
+    const from = w.prior.from < CLINICIAN_HISTORY_FROM ? w.prior.from : CLINICIAN_HISTORY_FROM;
+    const deals = await fetchClinicianDealsByMonth(tok, from, today);
+    if (deals.partial) throw new Error('the clinician deal read came back short');
+    const contacts = await fetchClinicianContacts(tok, deals.map(x => x.id));
+    const signUps = (f, t) => buildClinicianComposition(deals, contacts, f, t).submission.contacts;
+    return { cur: signUps(w.current.from, w.current.to), prior: signUps(w.prior.from, w.prior.to), asOf: t0 };
+  });
+  if (!d) throw new Error('the clinician read failed');
+  return d;
+}
+
+// Signed Brands this month and over the same days last month, counted as
+// Growth Overview counts them: the sign book's `every` (each brand that signed
+// in the range, whatever it is today).
+function intranetSignedMtd(book, w) {
+  return { cur: signBookCount(book.rows, w.current.from, w.current.to).every,
+    prior: signBookCount(book.rows, w.prior.from, w.prior.to).every, asOf: book.asOf };
+}
+
+// Signed ÷ Demos for the last complete month and the one before, exactly as the
+// Growth Overview table: Signed Brands (`every`) ÷ Demos Held (fetchGrowth's qd).
+async function intranetSignedPerDemo(env, book, today) {
+  const g = await fetchGrowth(env, false);
+  const rows = (g && g.months) || [];
+  const full = growthMonths(today).filter(m => !m.partial).slice(-2);
+  if (full.length < 2) throw new Error('fewer than two complete months');
+  const pick = m => {
+    const row = rows.find(x => x.m === m.m && x.to === m.to);
+    if (!row || row.demoErr) throw new Error('Demos Held is unavailable for ' + m.m);
+    return { signed: signBookCount(book.rows, m.from, m.to).every, demos: row.qd, old: row.old || null };
+  };
+  const prev = pick(full[0]), last = pick(full[1]);
+  // A month filled in from Growth's last good copy carries that copy's time (old).
+  const asOf = [g.asOf, prev.old, last.old, book.asOf].filter(Boolean).sort()[0];
+  return { signed: last.signed, demos: last.demos, prevSigned: prev.signed, prevDemos: prev.demos, asOf };
+}
+
+// Invoiced revenue growth from the BD Tracker's Billing tab copy (card 3565:
+// net invoiced per brand per complete month). Complete months rarely move, and
+// a rebuild is a one to two minute Metabase run on the shared warehouse, so it
+// is rebuilt at most daily. The month totals are the Billing tab's own: every
+// brand, pilots included.
+async function intranetRevenue(env) {
+  let hit = null;
+  try { kvOp(); hit = await env.CONTENT_STORE.get(BD_WF_LAST, 'json'); } catch (_) { hit = null; }
+  let d = hit && hit.data, t = hit && hit.t;
+  if (!d || !t || Date.now() - t > INTRANET_BILLING_REBUILD_SEC * 1000) {
+    d = await fetchBdWaterfall(env, true);   // on a Metabase failure: the last good copy, marked stale
+    t = d.stale ? Date.parse(d.stale.asOf) : Date.now();
+  }
+  if (Date.now() - t > INTRANET_BILLING_MAX_AGE_SEC * 1000) throw new Error('the newest Billing tab copy is from ' + new Date(t).toISOString());
+  const months = d.months || [];
+  if (months.length < 2 || !Array.isArray(d.brands)) throw new Error('the Billing tab copy has fewer than two months');
+  const total = i => d.brands.reduce((s, b) => s + ((b.a && b.a[i] != null) ? b.a[i] : 0), 0);
+  return { inv: total(months.length - 1), prevInv: total(months.length - 2), month: months[months.length - 1] };
+}
+
+// Every read, one after another: several page through HubSpot, and nobody is
+// waiting on this.
+async function intranetGather(env) {
+  const today = fmt(todayET());
+  const w = computeWindows('mtd');
+  const read = async (name, fn) => {
+    try { return await fn(); }
+    catch (e) { console.error('intranet push: ' + name + ' unavailable — ' + String((e && e.message) || e).slice(0, 300)); return null; }
+  };
+  const r = {};
+  r.active = await read('Active Brands', () => intranetActiveBrands(env, today));
+  r.widgets = await read('widget views', () => intranetWidgetViews(env));
+  r.demos = await read('Regular Demos', () => intranetRegularDemos(env, w));
+  r.signups = await read('Clinician Sign Ups', () => intranetClinicianSignUps(env, w, today));
+  const book = await read('the sign book', async () => {
+    const b = await fetchSignBook(env, false);
+    if (!b || !Array.isArray(b.rows)) throw new Error('no rows');
+    return b;
+  });
+  r.signed = book ? intranetSignedMtd(book, w) : null;
+  r.rate = book ? await read('Signed ÷ Demos', () => intranetSignedPerDemo(env, book, today)) : null;
+  r.revenue = await read('revenue growth', () => intranetRevenue(env));
+  return r;
+}
+
+// Sends the payload. Never retried in a loop: the next run, 15 minutes later,
+// sends fresh numbers anyway. Every outcome is logged for Workers Logs.
+async function intranetPost(env, body) {
+  const base = String(env.INTRANET_URL || '').trim().replace(/\/+$/, '');
+  if (!base || !env.INTRANET_CLIENT_ID || !env.INTRANET_CLIENT_SECRET) {
+    console.error('intranet push: NOT sent — INTRANET_URL, INTRANET_CLIENT_ID and the INTRANET_CLIENT_SECRET secret must all be set');
+    return { ok: false };
+  }
+  let res;
+  try {
+    SUBREQ.n++;
+    res = await fetch(base + '/api/ingest/metrics', {
+      method: 'POST',
+      headers: { 'CF-Access-Client-Id': env.INTRANET_CLIENT_ID, 'CF-Access-Client-Secret': env.INTRANET_CLIENT_SECRET,
+        'Content-Type': 'application/json', 'User-Agent': INTRANET_USER_AGENT },
+      body: JSON.stringify(body),
+      redirect: 'manual',   // a redirect is Access sending us to its sign-in page: the token was not accepted
+    });
+  } catch (e) {
+    console.error('intranet push: no answer from ' + base + ' — ' + String((e && e.message) || e).slice(0, 200));
+    return { ok: false };
+  }
+  const text = await res.text().catch(() => '');
+  let j = null;
+  try { j = JSON.parse(text); } catch (_) { j = null; }
+  if (res.status === 200) {
+    const nk = (j && Array.isArray(j.new_keys)) ? j.new_keys : [];
+    console.log('intranet push: saved ' + (j && j.saved) + ' metric(s), generated_at ' + body.generated_at
+      + (nk.length ? '; new keys waiting under Hidden in Admin → Homepage metrics: ' + nk.join(', ') : ''));
+    return { ok: true, status: 200, saved: j && j.saved, newKeys: nk };
+  }
+  if (res.status === 401 || res.status === 403 || (res.status >= 300 && res.status < 400)) {
+    console.error('intranet push: Access did not accept the service token (' + res.status + '). Check INTRANET_CLIENT_ID and the '
+      + 'INTRANET_CLIENT_SECRET secret, that the token is not revoked, and the Service Auth policy on the intranet’s Access application.');
+  } else if (res.status === 400) {
+    console.error('intranet push: the intranet saved NOTHING — ' + ((j && j.error) || '') + ' ' + JSON.stringify((j && j.problems) || []).slice(0, 1500));
+  } else {
+    console.error('intranet push: the intranet answered ' + res.status + ': ' + text.slice(0, 300).replace(/\s+/g, ' '));
+  }
+  return { ok: false, status: res.status };
+}
+
+async function intranetPush(env) {
+  subreqReset();   // this invocation's own budget
+  const t0 = Date.now();
+  const r = await intranetGather(env);
+  const times = Object.keys(r).filter(k => k !== 'revenue' && r[k] && r[k].asOf).map(k => r[k].asOf).sort();
+  const body = intranetPayload(r, times[0] || new Date().toISOString());
+  if (!body.metrics.some(m => m.value_numeric != null)) {
+    console.error('intranet push: nothing could be read, so nothing was sent (the intranet shows "Data may be delayed" after 2 hours)');
+    return;
+  }
+  const bad = intranetProblems(body);
+  if (bad.length) { console.error('intranet push: NOT sent, the payload breaks the intranet’s rules: ' + bad.join(' | ')); return; }
+  console.log('intranet push: ' + body.metrics.map(m => m.key + '=' + m.value_display).join(' '));
+  await intranetPost(env, body);
+  console.log('intranet push took ' + (Date.now() - t0) + 'ms — ' + subreqSummary());
+}
+
 // ─── Sign-in: Cloudflare Access (Google), 2026-11-10 ─────────────────────────
 // The team password is gone. Every data route instead requires the signed
 // token Cloudflare Access attaches after a Google sign-in, and checks it HERE
@@ -13887,6 +14279,13 @@ export default {
   // dashboard to pick up. Nothing user-facing depends on this succeeding — a
   // miss just falls through to the live path.
   async scheduled(event, env, ctx) {
+    // The intranet push has its own schedule, so its own invocation: Cloudflare
+    // runs scheduled() once per matching cron expression, and event.cron says
+    // which one. It must not run the warm loop below.
+    if (event.cron === INTRANET_CRON) {
+      ctx.waitUntil(intranetPush(env).catch(e => console.error('intranet push failed:', e && e.message)));
+      return;
+    }
     ctx.waitUntil((async () => {
       for (const win of AZ_PRECOMPUTED_WINDOWS) {
         subreqReset();   // each window gets its own budget

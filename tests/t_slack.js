@@ -338,9 +338,11 @@ ck('a missing buffer is survived too',
 // Wiring: the sweep has to actually run, and must not share a waitUntil with the
 // cache warm — a throw in either should not take the other down.
 ck('the sweep runs on cron',/ctx\.waitUntil\(\(async \(\) => \{\s*\n\s*try \{ await slackSweep\(env\); \}/.test(src),true);
+// The intranet push (2026-12-04) has its own cron and its own early-return
+// branch, so its waitUntil is not counted here.
 ck('  in its own waitUntil, not the warm loop\'s',
    (()=>{const i=src.indexOf('async scheduled(');const j=src.indexOf('async fetch(',i);
-     return (src.slice(i,j).match(/ctx\.waitUntil\(/g)||[]).length;})(),2);
+     return (src.slice(i,j).match(/ctx\.waitUntil\((?!intranetPush)/g)||[]).length;})(),2);
 
 // Failures are invisible otherwise — waitUntil has no response to carry them.
 ck('a failed capture is recorded, not only logged',

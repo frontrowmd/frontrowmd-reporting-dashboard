@@ -7,7 +7,8 @@ const src=load(process.env.WORKER_SRC||'worker.js'), cli=load(process.env.DASH_S
 let pass=0,fail=0;
 const ck=(n,g,w)=>{const ok=JSON.stringify(g)===JSON.stringify(w);console.log((ok?'PASS ':'FAIL ')+n+'  got='+JSON.stringify(g)+(ok?'':' want='+JSON.stringify(w)));ok?pass++:fail++;};
 
-ck('a cron trigger is configured',/\[triggers\]\s*\ncrons = \["\*\/\d+ \* \* \* \*"\]/.test(toml),true);
+// The warm's own "*/N" cron, first in the list (the intranet push has a second one since 2026-12-04).
+ck('a cron trigger is configured',/\[triggers\]\s*\ncrons = \["\*\/\d+ \* \* \* \*"[,\]]/.test(toml),true);
 ck('the worker exports a scheduled handler',/async scheduled\(event, env, ctx\)/.test(src),true);
 ck('it runs in waitUntil so the invocation is not cut short',/ctx\.waitUntil\(\(async \(\) => \{/.test(src),true);
 
