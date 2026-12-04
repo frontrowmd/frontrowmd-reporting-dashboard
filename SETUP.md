@@ -120,7 +120,10 @@ company metrics to the intranet's homepage stats bar: `intranetPush` in
   arrives on the intranet as a new, hidden metric that an admin names and turns
   on in Admin → Homepage metrics. To retire one, hide it on the intranet first
   (a key that stops arriving keeps showing its last value).
-- Sent today: `active_brands`, `widget_views_total`, `widget_views_30d`.
+- Sent today: `active_brands`, `clinicians_in_network`, `widget_views_total`,
+  `widget_views_30d`. Clinicians in Network = clinicians in the app who
+  finished the sign-up intake, or wrote a review, accepted samples or are
+  approved for samples (`INTRANET_CLINICIANS_SQL`; Snowflake copy, nightly).
   Five more are built but paused in `INTRANET_METRICS_PAUSED` (not sent, and
   their reads don't run): `brand_demos_goal_pct`, `clinician_signups_goal_pct`,
   `brands_signed_mtd`, `signed_per_demo_pct`, `revenue_growth_pct`. To send

@@ -13825,6 +13825,7 @@ const INTRANET_CRON = '2,17,32,47 * * * *';   // = wrangler.toml [triggers], cha
 // not say what happens when two cron expressions match the same minute.
 const INTRANET_METRICS = [
   { key: 'active_brands', unit: 'brands' },               // BD Tracker Active Brands, today
+  { key: 'clinicians_in_network', unit: 'clinicians' },   // clinicians signed up or active in the app (Alex, 2026-12-04)
   { key: 'widget_views_total', unit: 'views' },           // every widget view since the data starts
   { key: 'widget_views_30d', unit: 'views' },             // widget views, last 30 complete days
 ];
@@ -13897,6 +13898,8 @@ function intranetPayload(r, asOf) {
   };
   const a = r.active;
   if (a && Number.isFinite(a.n)) put('active_brands', a.n, intranetCount(a.n), intranetDelta(a.n, a.prev), 'vs same day last month');
+  const c = r.clinicians;
+  if (c && Number.isFinite(c.n)) put('clinicians_in_network', c.n, intranetCount(c.n), intranetDelta(c.n, c.n30), 'vs 30 days ago');
   const w = r.widgets;
   if (w && Number.isFinite(w.total)) put('widget_views_total', w.total, intranetBig(w.total), intranetDelta(w.total, w.totalBefore), 'vs 30 days ago');
   if (w && Number.isFinite(w.last30)) put('widget_views_30d', w.last30, intranetBig(w.last30), intranetDelta(w.last30, w.prev30), 'vs prior 30 days');
@@ -14016,6 +14019,37 @@ async function intranetWidgetViews(env) {
   // When the warehouse has not reached yesterday yet, the figures stop short,
   // and the snapshot is only as current as the last day the table has.
   if (d.lastDay && d.lastDay < y) return Object.assign({}, d, { asOf: new Date(toMsET(d.lastDay, true)).toISOString() });
+  return d;
+}
+
+// Clinicians in Network (Alex, 2026-12-04: "sign-up or active"): a clinician
+// in the app (Snowflake copy, refreshed nightly) who finished the sign-up
+// intake (provider profile Preferences Complete), OR wrote a review (a note
+// shared or approved), accepted samples, or is approved for samples. The intake
+// field only exists from September 2026, so the second half is what counts the
+// established clinicians who joined before it (2026-12-04: 2,331 = 1,842 who
+// finished sign-up + 489 who did not but are active, 444 of them pre-September).
+// A clinician is counted from the earliest of those dates, or account creation
+// when only the approval holds (it has no date of its own); so the "30 days
+// ago" figure counts someone approved this month as already in. One row.
+const INTRANET_CLINICIANS_SQL = `with pf as (select c.id cid, try_to_timestamp(pp.preferences_completed_at) t
+    from staging.stg_clinicians c join staging.stg_provider_profiles pp on pp.id = c.provider_profile_id
+    where nullif(trim(pp.preferences_completed_at), '') is not null),
+  rv as (select clinician_id cid, min(created_at) t from staging.stg_notes where status in ('shared', 'approved') group by 1),
+  sm as (select clinician_id cid, min(created_at) t from staging.stg_review_group_commitments where accepted_samples = true group by 1),
+  net as (select c.id, coalesce(least(coalesce(pf.t, rv.t, sm.t), coalesce(rv.t, pf.t, sm.t), coalesce(sm.t, pf.t, rv.t)), c.created_at) since
+    from staging.stg_clinicians c left join pf on pf.cid = c.id left join rv on rv.cid = c.id left join sm on sm.cid = c.id
+    where pf.cid is not null or rv.cid is not null or sm.cid is not null or c.eligible_for_samples = 'eligible')
+select count(*) as n, sum(iff(since <= dateadd(day, -30, sysdate()), 1, 0)) as n_30d_ago from net`;
+async function intranetClinicians(env, today) {
+  const d = await kvCachedFetch(env, 'intranet_clinicians_v1_' + today, INTRANET_CACHE_SEC, async () => {
+    const t0 = new Date().toISOString();
+    const x = (await mbQuery(env, INTRANET_CLINICIANS_SQL))[0] || {};
+    const o = { n: Number(x.N), n30: Number(x.N_30D_AGO), asOf: t0 };
+    if (!(o.n > 0)) throw new Error('no clinicians came back');
+    return o;
+  });
+  if (!d) throw new Error('the clinicians query failed');
   return d;
 }
 
@@ -14145,6 +14179,7 @@ async function intranetGather(env) {
   const on = (...keys) => keys.some(k => INTRANET_METRICS.some(m => m.key === k));
   const r = {};
   if (on('active_brands')) r.active = await read('Active Brands', () => intranetActiveBrands(env, today));
+  if (on('clinicians_in_network')) r.clinicians = await read('Clinicians in Network', () => intranetClinicians(env, today));
   if (on('widget_views_total', 'widget_views_30d')) r.widgets = await read('widget views', () => intranetWidgetViews(env));
   if (on('brand_demos_goal_pct')) r.demos = await read('Regular Demos', () => intranetRegularDemos(env, w));
   if (on('clinician_signups_goal_pct')) r.signups = await read('Clinician Sign Ups', () => intranetClinicianSignUps(env, w, today));

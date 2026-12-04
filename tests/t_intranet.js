@@ -11,7 +11,7 @@ const logs=[];
 const say=k=>(...a)=>logs.push(k+' '+a.join(' '));
 const W={console:{log:say('log'),warn:say('warn'),error:say('error')},TextEncoder,TextDecoder,TransformStream,ReadableStream,Response,setTimeout,URL};
 vm.createContext(W);
-vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_METRICS_PAUSED,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql,intranetRevenue,BD_WF_LAST,INTRANET_BILLING_TRY,INTRANET_BILLING_RETRY_SEC,INTRANET_BILLING_REBUILD_SEC});',W);
+vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_METRICS_PAUSED,INTRANET_CLINICIANS_SQL,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql,intranetRevenue,BD_WF_LAST,INTRANET_BILLING_TRY,INTRANET_BILLING_RETRY_SEC,INTRANET_BILLING_REBUILD_SEC});',W);
 
 // ── The intranet's rules, from its contract ─────────────────────────────────
 const KEY=/^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -36,7 +36,8 @@ function contract(body){
 // ── 1. The keys, in order. Keys are permanent on the intranet: renaming one
 // here makes a NEW hidden metric there, so these lists are literal. Alex
 // approved eight; five are paused (2026-12-04), not sent and not read.
-const SENT=['active_brands','widget_views_total','widget_views_30d'];
+// clinicians_in_network added second (Alex, 2026-12-04).
+const SENT=['active_brands','clinicians_in_network','widget_views_total','widget_views_30d'];
 const PAUSED=['brand_demos_goal_pct','clinician_signups_goal_pct','brands_signed_mtd','signed_per_demo_pct','revenue_growth_pct'];
 const APPROVED=SENT.concat(PAUSED);
 ck('the keys sent, in order',W.INTRANET_METRICS.map(m=>m.key),SENT);
@@ -47,6 +48,7 @@ ck('every unit fits in 20 characters',W.INTRANET_METRICS.concat(W.INTRANET_METRI
 // ── 2. A full read ──────────────────────────────────────────────────────────
 const FULL={
   active:{n:214,prev:200,asOf:'2026-12-04T15:00:00.000Z'},
+  clinicians:{n:2331,n30:1743,asOf:'2026-12-04T15:00:30.000Z'},
   widgets:{total:878779355,totalBefore:679788088,last30:198991267,prev30:105066259,asOf:'2026-12-04T15:01:00.000Z'},
   demos:{cur:41,prior:50,asOf:'2026-12-04T15:02:00.000Z'},
   signups:{cur:0,prior:0,asOf:'2026-12-04T14:40:00.000Z'},
@@ -69,6 +71,7 @@ ck('generated_at is ISO 8601 with a zone',P.generated_at,'2026-12-04T14:40:00.00
 ck('every value_display stays short enough for six to share a row (7 chars max)',P.metrics.filter(m=>m.value_display.length>7).map(m=>m.key),[]);
 ck('the body survives JSON unchanged (no NaN, no Infinity, no -0)',JSON.parse(JSON.stringify(P)),P);
 ck('Active Brands',by('active_brands'),{key:'active_brands',value_display:'214',value_numeric:214,delta_pct:7,delta_label:'vs same day last month',unit:'brands'});
+ck('Clinicians in Network, with its 30-day growth',by('clinicians_in_network'),{key:'clinicians_in_network',value_display:'2,331',value_numeric:2331,delta_pct:33.7,delta_label:'vs 30 days ago',unit:'clinicians'});
 ck('widget views, all time',by('widget_views_total'),{key:'widget_views_total',value_display:'878.8M',value_numeric:878779355,delta_pct:29.3,delta_label:'vs 30 days ago',unit:'views'});
 ck('widget views, last 30 days',by('widget_views_30d'),{key:'widget_views_30d',value_display:'199.0M',value_numeric:198991267,delta_pct:89.4,delta_label:'vs prior 30 days',unit:'views'});
 ck('Regular Demos, % of the 150 goal; delta on the counts',by('brand_demos_goal_pct'),{key:'brand_demos_goal_pct',value_display:'27%',value_numeric:27.3,delta_pct:-18,delta_label:'vs same days last month',unit:'percent'});
@@ -140,6 +143,13 @@ ck('a read that is not Recurly\u2019s is not written into the history',W.intrane
 
 // ── 8. The widget query ─────────────────────────────────────────────────────
 const sql=W.intranetWidgetSql('2026-12-03');
+// Clinicians in Network: Alex's "sign-up or active" (2026-12-04).
+const cq=W.INTRANET_CLINICIANS_SQL;
+ck('clinicians: finished the sign-up intake (Preferences Complete)',/nullif\(trim\(pp\.preferences_completed_at\), ''\) is not null/.test(cq),true);
+ck('  or wrote a review (shared or approved)',/stg_notes where status in \('shared', 'approved'\)/.test(cq),true);
+ck('  or accepted samples',/stg_review_group_commitments where accepted_samples = true/.test(cq),true);
+ck('  or approved for samples',/c\.eligible_for_samples = 'eligible'/.test(cq),true);
+ck('  counts only: no name, email or other clinician field comes back',/select count\(\*\) as n, sum\(iff\(since <= dateadd\(day, -30, sysdate\(\)\), 1, 0\)\) as n_30d_ago from net$/.test(cq),true);
 ck('the widget query counts every widget view type and no page views',/usage_type like 'widget_view:%'/.test(sql)&&!/page_view/.test(sql),true);
 ck('  through yesterday only (today is still filling in)',/day <= '2026-12-03'::date/.test(sql),true);
 
@@ -193,7 +203,7 @@ calls=[];logs.length=0;
 W.intranetGather=async()=>({widgets:FULL.widgets});
 await W.intranetPush(ENV);
 const part=calls.length?JSON.parse(calls[0].init.body):null;
-ck('a partial read still sends every key, the unread ones as "—"',part&&part.metrics.map(m=>m.value_display),['\u2014','878.8M','199.0M']);
+ck('a partial read still sends every key, the unread ones as "—"',part&&part.metrics.map(m=>m.value_display),['\u2014','\u2014','878.8M','199.0M']);
 
 // ── 11. Revenue growth: the Billing tab rebuild ─────────────────────────────
 // A failed rebuild is tried again after INTRANET_BILLING_RETRY_SEC, not on every
@@ -273,6 +283,7 @@ ck('no KV binding: the KV calls never throw, the rebuild\u2019s fallback copy is
 // ── 12. Paused metrics cost nothing: their reads do not run ────────────────
 const ran=[];
 W.intranetActiveBrands=async()=>{ran.push('active');return null;};
+W.intranetClinicians=async()=>{ran.push('clinicians');return null;};
 W.intranetWidgetViews=async()=>{ran.push('widgets');return null;};
 W.intranetRegularDemos=async()=>{ran.push('demos');return null;};
 W.intranetClinicianSignUps=async()=>{ran.push('signups');return null;};
@@ -281,10 +292,10 @@ W.intranetSignedMtd=()=>{ran.push('signed');return null;};
 W.intranetSignedPerDemo=async()=>{ran.push('rate');return null;};
 W.intranetRevenue=async()=>{ran.push('revenue');return null;};
 await realGather({});
-ck('only the reads the sent metrics need run (no HubSpot, sign book or Billing)',ran,['active','widgets']);
+ck('only the reads the sent metrics need run (no HubSpot, sign book or Billing)',ran,['active','clinicians','widgets']);
 W.INTRANET_METRICS.push(...W.INTRANET_METRICS_PAUSED);ran.length=0;
 await realGather({});
-ck('switching the paused ones back on runs their reads again',ran,['active','widgets','demos','signups','book','signed','rate','revenue']);
+ck('switching the paused ones back on runs their reads again',ran,['active','clinicians','widgets','demos','signups','book','signed','rate','revenue']);
 W.INTRANET_METRICS.length=SENT.length;
 
 console.log(pass+' passed, '+fail+' failed');
