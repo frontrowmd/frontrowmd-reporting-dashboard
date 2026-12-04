@@ -11,7 +11,7 @@ const logs=[];
 const say=k=>(...a)=>logs.push(k+' '+a.join(' '));
 const W={console:{log:say('log'),warn:say('warn'),error:say('error')},TextEncoder,TextDecoder,TransformStream,ReadableStream,Response,setTimeout,URL};
 vm.createContext(W);
-vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql,intranetRevenue,BD_WF_LAST,INTRANET_BILLING_TRY,INTRANET_BILLING_RETRY_SEC,INTRANET_BILLING_REBUILD_SEC});',W);
+vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_METRICS_PAUSED,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql,intranetRevenue,BD_WF_LAST,INTRANET_BILLING_TRY,INTRANET_BILLING_RETRY_SEC,INTRANET_BILLING_REBUILD_SEC});',W);
 
 // ── The intranet's rules, from its contract ─────────────────────────────────
 const KEY=/^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -33,12 +33,16 @@ function contract(body){
   return p;
 }
 
-// ── 1. The eight approved keys, in order. Keys are permanent on the intranet:
-// renaming one here makes a NEW hidden metric there, so this list is literal.
-const APPROVED=['active_brands','widget_views_total','widget_views_30d','brand_demos_goal_pct','clinician_signups_goal_pct','brands_signed_mtd','signed_per_demo_pct','revenue_growth_pct'];
-ck('the approved keys, in order',W.INTRANET_METRICS.map(m=>m.key),APPROVED);
+// ── 1. The keys, in order. Keys are permanent on the intranet: renaming one
+// here makes a NEW hidden metric there, so these lists are literal. Alex
+// approved eight; five are paused (2026-12-04), not sent and not read.
+const SENT=['active_brands','widget_views_total','widget_views_30d'];
+const PAUSED=['brand_demos_goal_pct','clinician_signups_goal_pct','brands_signed_mtd','signed_per_demo_pct','revenue_growth_pct'];
+const APPROVED=SENT.concat(PAUSED);
+ck('the keys sent, in order',W.INTRANET_METRICS.map(m=>m.key),SENT);
+ck('the paused keys, kept exactly as approved',W.INTRANET_METRICS_PAUSED.map(m=>m.key),PAUSED);
 ck('every key fits the intranet\u2019s key rule',APPROVED.every(k=>KEY.test(k)&&k.length<=64),true);
-ck('every unit fits in 20 characters',W.INTRANET_METRICS.every(m=>typeof m.unit==='string'&&m.unit.length<=20),true);
+ck('every unit fits in 20 characters',W.INTRANET_METRICS.concat(W.INTRANET_METRICS_PAUSED).every(m=>typeof m.unit==='string'&&m.unit.length<=20),true);
 
 // ── 2. A full read ──────────────────────────────────────────────────────────
 const FULL={
@@ -50,7 +54,14 @@ const FULL={
   rate:{signed:53,demos:140,prevSigned:50,prevDemos:150,asOf:'2026-12-04T14:50:00.000Z'},
   revenue:{inv:106100,prevInv:100000},
 };
+const LIVE=W.intranetPayload(FULL,'2026-12-04T14:40:00.000Z');
+ck('the live payload carries only the keys being sent',LIVE.metrics.map(m=>m.key),SENT);
+ck('  and breaks none of the intranet\u2019s rules',contract(LIVE),[]);
+// The paused metrics, switched back on: they still format as approved, so
+// sending one again is a one-line move. Switched off again after section 3.
+W.INTRANET_METRICS.push(...W.INTRANET_METRICS_PAUSED);
 const P=W.intranetPayload(FULL,'2026-12-04T14:40:00.000Z');
+ck('with the paused metrics switched on, all eight in order',P.metrics.map(m=>m.key),APPROVED);
 const by=k=>P.metrics.find(m=>m.key===k);
 ck('a full payload breaks none of the intranet\u2019s rules',contract(P),[]);
 ck('  and the worker\u2019s own check agrees',W.intranetProblems(P),[]);
@@ -70,11 +81,13 @@ ck('no dollar figure anywhere in the body',/\$/.test(JSON.stringify(P)),false);
 
 // ── 3. Nothing read: every metric still goes, as "—" ────────────────────────
 const E=W.intranetPayload({},'2026-12-04T15:00:00Z');
-ck('an empty read still sends all eight keys',E.metrics.map(m=>m.key),APPROVED);
+ck('an empty read still sends every key',E.metrics.map(m=>m.key),APPROVED);
 ck('  each as "—" with no numbers',E.metrics.every(m=>m.value_display==='\u2014'&&m.value_numeric===null&&m.delta_pct===null&&m.delta_label===null),true);
 ck('  and is still a valid push',contract(E),[]);
 ck('Signed ÷ Demos with no demos is "—", not Infinity',W.intranetPayload({rate:{signed:3,demos:0}},Date.now()).metrics.find(m=>m.key==='signed_per_demo_pct').value_display,'\u2014');
 ck('revenue growth with no prior month is "—"',W.intranetPayload({revenue:{inv:5,prevInv:0}},Date.now()).metrics.find(m=>m.key==='revenue_growth_pct').value_display,'\u2014');
+W.INTRANET_METRICS.length=SENT.length;
+ck('(paused metrics switched off again)',W.INTRANET_METRICS.map(m=>m.key),SENT);
 
 // ── 4. Formatting ───────────────────────────────────────────────────────────
 ck('counts get thousands separators',[W.intranetCount(1742),W.intranetCount(0),W.intranetCount(1234567)],['1,742','0','1,234,567']);
@@ -164,21 +177,23 @@ ck('the secret never reaches the logs',logs.concat([]).some(l=>l.includes(SECRET
 // ── 10. The push end to end, with the reads stubbed ─────────────────────────
 W.subreqSummary=()=>'stub';
 calls=[];logs.length=0;W.fetch=answer(200,{saved:8,new_keys:[]});
+const realGather=W.intranetGather;
 W.intranetGather=async()=>({active:null,widgets:null,demos:null,signups:null,signed:null,rate:null,revenue:null});
 await W.intranetPush(ENV);
 ck('nothing read: nothing sent (the intranet\u2019s own "delayed" note takes over)',[calls.length,logs.some(l=>/nothing could be read/.test(l))],[0,true]);
 calls=[];logs.length=0;
-W.intranetGather=async()=>Object.assign({},FULL,{revenue:{inv:106100,prevInv:100000,asOf:'2020-01-01T00:00:00.000Z'}});
+W.intranetGather=async()=>({active:FULL.active,widgets:FULL.widgets,revenue:{inv:106100,prevInv:100000,asOf:'2020-01-01T00:00:00.000Z'}});
 await W.intranetPush(ENV);
 const sent=calls.length?JSON.parse(calls[0].init.body):null;
 ck('a read is sent once',calls.length,1);
 ck('  as a valid push',contract(sent),[]);
-ck('  dated by its OLDEST read, not counting the Billing copy',sent&&sent.generated_at,'2026-12-04T14:40:00.000Z');
+ck('  dated by its OLDEST read, not counting the Billing copy',sent&&sent.generated_at,'2026-12-04T15:00:00.000Z');
+ck('  carrying only the keys being sent',sent&&sent.metrics.map(m=>m.key),SENT);
 calls=[];logs.length=0;
 W.intranetGather=async()=>({widgets:FULL.widgets});
 await W.intranetPush(ENV);
 const part=calls.length?JSON.parse(calls[0].init.body):null;
-ck('a partial read still sends all eight, the unread ones as "—"',part&&part.metrics.map(m=>m.value_display),['\u2014','878.8M','199.0M','\u2014','\u2014','\u2014','\u2014','\u2014']);
+ck('a partial read still sends every key, the unread ones as "—"',part&&part.metrics.map(m=>m.value_display),['\u2014','878.8M','199.0M']);
 
 // ── 11. Revenue growth: the Billing tab rebuild ─────────────────────────────
 // A failed rebuild is tried again after INTRANET_BILLING_RETRY_SEC, not on every
@@ -254,6 +269,23 @@ ck('a failed rebuild still uses a newer last-good copy it fell back to',[rebuild
 rebuilds=0;
 rv=await revenue({});
 ck('no KV binding: the KV calls never throw, the rebuild\u2019s fallback copy is used',[rebuilds,rv.ok&&rv.ok.inv],[1,2]);
+
+// ── 12. Paused metrics cost nothing: their reads do not run ────────────────
+const ran=[];
+W.intranetActiveBrands=async()=>{ran.push('active');return null;};
+W.intranetWidgetViews=async()=>{ran.push('widgets');return null;};
+W.intranetRegularDemos=async()=>{ran.push('demos');return null;};
+W.intranetClinicianSignUps=async()=>{ran.push('signups');return null;};
+W.fetchSignBook=async()=>{ran.push('book');return {rows:[]};};
+W.intranetSignedMtd=()=>{ran.push('signed');return null;};
+W.intranetSignedPerDemo=async()=>{ran.push('rate');return null;};
+W.intranetRevenue=async()=>{ran.push('revenue');return null;};
+await realGather({});
+ck('only the reads the sent metrics need run (no HubSpot, sign book or Billing)',ran,['active','widgets']);
+W.INTRANET_METRICS.push(...W.INTRANET_METRICS_PAUSED);ran.length=0;
+await realGather({});
+ck('switching the paused ones back on runs their reads again',ran,['active','widgets','demos','signups','book','signed','rate','revenue']);
+W.INTRANET_METRICS.length=SENT.length;
 
 console.log(pass+' passed, '+fail+' failed');
 if(fail)process.exit(1);

@@ -120,9 +120,14 @@ company metrics to the intranet's homepage stats bar: `intranetPush` in
   arrives on the intranet as a new, hidden metric that an admin names and turns
   on in Admin → Homepage metrics. To retire one, hide it on the intranet first
   (a key that stops arriving keeps showing its last value).
+- Sent today: `active_brands`, `widget_views_total`, `widget_views_30d`.
+  Five more are built but paused in `INTRANET_METRICS_PAUSED` (not sent, and
+  their reads don't run): `brand_demos_goal_pct`, `clinician_signups_goal_pct`,
+  `brands_signed_mtd`, `signed_per_demo_pct`, `revenue_growth_pct`. To send
+  one again, move its line back into `INTRANET_METRICS` unchanged and deploy.
 - Results are logged as `intranet push: …` in Workers Logs (saved count, new
   keys, or why it was refused). Tests: `tests/t_intranet.js`.
-- `revenue_growth_pct` comes from the BD Tracker's Billing tab copy, rebuilt
+- `revenue_growth_pct` (paused) comes from the BD Tracker's Billing tab copy, rebuilt
   at most once a day (a 1–2 minute Metabase run). A failed rebuild is logged as
   `intranet push: the Billing tab rebuild failed — <reason>` and not tried
   again for 4 hours (`INTRANET_BILLING_RETRY_SEC`); a copy over 3 days old

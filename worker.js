@@ -13827,6 +13827,12 @@ const INTRANET_METRICS = [
   { key: 'active_brands', unit: 'brands' },               // BD Tracker Active Brands, today
   { key: 'widget_views_total', unit: 'views' },           // every widget view since the data starts
   { key: 'widget_views_30d', unit: 'views' },             // widget views, last 30 complete days
+];
+// Paused (Alex, 2026-12-04): approved and built, but not sent for now, and
+// their reads do not run. To send one again, move its line back into
+// INTRANET_METRICS, keeping the key exactly as it is (the intranet already
+// knows these keys; a renamed key would arrive as a new hidden metric).
+const INTRANET_METRICS_PAUSED = [
   { key: 'brand_demos_goal_pct', unit: 'percent' },       // Regular Demos this month, % of the monthly goal
   { key: 'clinician_signups_goal_pct', unit: 'percent' }, // Clinician Sign Ups this month, % of the monthly goal
   { key: 'brands_signed_mtd', unit: 'brands' },           // Signed Brands this month (Growth Overview's count)
@@ -14135,19 +14141,23 @@ async function intranetGather(env) {
     try { return await fn(); }
     catch (e) { console.error('intranet push: ' + name + ' unavailable — ' + String((e && e.message) || e).slice(0, 300)); return null; }
   };
+  // Only the reads a metric being sent needs (paused metrics cost nothing).
+  const on = (...keys) => keys.some(k => INTRANET_METRICS.some(m => m.key === k));
   const r = {};
-  r.active = await read('Active Brands', () => intranetActiveBrands(env, today));
-  r.widgets = await read('widget views', () => intranetWidgetViews(env));
-  r.demos = await read('Regular Demos', () => intranetRegularDemos(env, w));
-  r.signups = await read('Clinician Sign Ups', () => intranetClinicianSignUps(env, w, today));
-  const book = await read('the sign book', async () => {
-    const b = await fetchSignBook(env, false);
-    if (!b || !Array.isArray(b.rows)) throw new Error('no rows');
-    return b;
-  });
-  r.signed = book ? intranetSignedMtd(book, w) : null;
-  r.rate = book ? await read('Signed ÷ Demos', () => intranetSignedPerDemo(env, book, today)) : null;
-  r.revenue = await read('revenue growth', () => intranetRevenue(env));
+  if (on('active_brands')) r.active = await read('Active Brands', () => intranetActiveBrands(env, today));
+  if (on('widget_views_total', 'widget_views_30d')) r.widgets = await read('widget views', () => intranetWidgetViews(env));
+  if (on('brand_demos_goal_pct')) r.demos = await read('Regular Demos', () => intranetRegularDemos(env, w));
+  if (on('clinician_signups_goal_pct')) r.signups = await read('Clinician Sign Ups', () => intranetClinicianSignUps(env, w, today));
+  if (on('brands_signed_mtd', 'signed_per_demo_pct')) {
+    const book = await read('the sign book', async () => {
+      const b = await fetchSignBook(env, false);
+      if (!b || !Array.isArray(b.rows)) throw new Error('no rows');
+      return b;
+    });
+    if (on('brands_signed_mtd')) r.signed = book ? intranetSignedMtd(book, w) : null;
+    if (on('signed_per_demo_pct')) r.rate = book ? await read('Signed ÷ Demos', () => intranetSignedPerDemo(env, book, today)) : null;
+  }
+  if (on('revenue_growth_pct')) r.revenue = await read('revenue growth', () => intranetRevenue(env));
   return r;
 }
 
