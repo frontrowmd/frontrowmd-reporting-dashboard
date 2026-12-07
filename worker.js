@@ -3857,8 +3857,35 @@ async function metabaseCheck(env) {
 // Unfiltered (see bdWfUnfilteredTags): the page filters and builds both views itself. Cached in KV for BD_WF_TTL_SEC (the
 // card reads Snowflake copies refreshed a few times a day; a run takes a while);
 // Refresh skips the cache.
-const BD_WF_CARD = 3565;
-const BD_WF_KV = 'bd_waterfall_v7';   // v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan; v6: recurly last-month paid (lmn/lmp); v7: categories.brandsCredited
+// 3565 was retired on 2026-12-02 (the worker's key got 403 and the tab stopped
+// refreshing; its last good copy then aged out of KV). Its successor, 4060, reads
+// the nightly dbt tables int_brand_month_churn_all_invoiced / _paid_only with
+// the same columns and filters. It was saved in a PERSONAL collection, which a
+// view-only key may not be able to open, so when the card itself cannot be read
+// (403/404) the worker runs BD_WF_SQL, an unfiltered copy of 4060's SQL: the
+// logic now lives in dbt, so this copy is only the projection and the pivot.
+const BD_WF_CARD = 4060;
+const BD_WF_SQL = `select * from (
+  select brand_key, brand_name, source, group_name, churn_status, hubspot_stage,
+    to_char(churn_month, 'YYYY-MM') as churn_month, to_char(last_invoiced_month, 'YYYY-MM') as last_invoiced_month,
+    churn_source, months_until_churn, months_invoiced, ever_implemented_widget, ever_paid_invoice,
+    churn_type, company_segment, ab_test, web_tier_at_churn, web_tier_source,
+    self_selected_traffic, implied_traffic, implied_views_30d, measured_traffic, measured_views_30d,
+    cc_products, reviews_products, ca_products, cai_products,
+    products_ever_live_count, products_live_at_churn_count, package, pilot_status,
+    first_month, to_char(month, 'YYYY-MM') as month, invoiced
+  from analytics_production.intermediate.int_brand_month_churn_all_invoiced
+)
+pivot (sum(invoiced) for month in (
+  select distinct ym from (
+    select to_char(dateadd(month, row_number() over (order by seq4()) - 1, '2024-01-01'::date), 'YYYY-MM') as ym
+    from table(generator(rowcount => 120))
+  )
+  where ym <= (select to_char(max(month), 'YYYY-MM') from analytics_production.intermediate.int_brand_month_churn_all_invoiced)
+  order by ym
+))
+order by first_month, brand_name`;
+const BD_WF_KV = 'bd_waterfall_v8';   // v8: card 4060 (dbt tables); v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan; v6: recurly last-month paid (lmn/lmp); v7: categories.brandsCredited
 const BD_WF_TTL_SEC = 1800;
 // The card's month columns are named "'2024-01'" (quotes included) by its PIVOT.
 const BD_WF_MONTH_RE = /^'?(\d{4}-\d{2})'?$/;
@@ -3942,9 +3969,15 @@ function bdWfDefaultsNeutral(tags) {
   });
 }
 async function bdWfRunCard(env) {
-  const card = await mbFetch(env, `/api/card/${BD_WF_CARD}`);
-  const n = bdWfNative(card);
-  if (bdWfDefaultsNeutral(n.tags)) {
+  let card = null;
+  try { card = await mbFetch(env, `/api/card/${BD_WF_CARD}`); }
+  catch (e) {
+    if (!/ (403|404)\b/.test(String(e && e.message))) throw e;
+    console.warn(`Billing tab: card ${BD_WF_CARD} unreadable (${String(e.message).slice(0, 120)}) — running the worker's copy of its SQL`);
+  }
+  const n = card ? bdWfNative(card) : { database: MB_DB, query: BD_WF_SQL, tags: {} };
+  const viaCopy = !card;
+  if (card && bdWfDefaultsNeutral(n.tags)) {
     const r = await mbFetch(env, `/api/card/${BD_WF_CARD}/query`, { method: 'POST', body: JSON.stringify({ parameters: [] }) });
     if (!r || r.status === 'failed' || r.error) throw new Error('Metabase question ' + BD_WF_CARD + ' failed: ' + String((r && r.error) || 'no result').slice(0, 300));
     const rcols = ((r.data && r.data.cols) || []).map(c => c.name), rrows = (r.data && r.data.rows) || [];
@@ -3955,7 +3988,7 @@ async function bdWfRunCard(env) {
   if (!d || d.status === 'failed' || d.error) throw new Error('Metabase question ' + BD_WF_CARD + ' failed: ' + String((d && d.error) || 'no result').slice(0, 300));
   const cols = ((d.data && d.data.cols) || []).map(c => c.name);
   const rows = (d.data && d.data.rows) || [];
-  if (rows.length < MB_ROW_CAP) return bdWfShape(cols, rows);
+  if (rows.length < MB_ROW_CAP) return Object.assign(bdWfShape(cols, rows), viaCopy ? { via: 'sql-copy' } : {});
   // /api/dataset stops at 2,000 rows; its JSON export does not, and (unlike a
   // card export) applies no saved column settings. One row per brand, so this
   // starts to matter only past 2,000 brands.
@@ -3968,7 +4001,7 @@ async function bdWfRunCard(env) {
   const shaped = bdWfShape(xCols, x.map(o => xCols.map(c => o[c])));
   const want = cols.filter(c => BD_WF_MONTH_RE.test(String(c))).length;
   if (shaped.months.length !== want) throw new Error('Metabase export returned ' + shaped.months.length + ' month columns, the query ' + want);
-  return shaped;
+  return Object.assign(shaped, viaCopy ? { via: 'sql-copy' } : {});
 }
 // Billing tab pie (Alex, 2026-11-24): last complete month's Recurly charges by
 // line category (int_recurly_line_items.category), as invoiced — before the
@@ -4189,7 +4222,7 @@ async function bdWfCurrent(env) {
 // page shows this copy with a note instead of an error. Older cache keys are
 // read too, so the first failure after a key bump still has something to show.
 const BD_WF_LAST = 'bd_waterfall_last';
-const BD_WF_OLD_KEYS = ['bd_waterfall_v4', 'bd_waterfall_v3', 'bd_waterfall_v2', 'bd_waterfall_v1'];
+const BD_WF_OLD_KEYS = ['bd_waterfall_v7', 'bd_waterfall_v6', 'bd_waterfall_v5', 'bd_waterfall_v4', 'bd_waterfall_v3', 'bd_waterfall_v2', 'bd_waterfall_v1'];
 async function bdWfLastGood(env) {
   if (!env.CONTENT_STORE) return null;
   for (const k of [BD_WF_LAST, BD_WF_KV].concat(BD_WF_OLD_KEYS)) {

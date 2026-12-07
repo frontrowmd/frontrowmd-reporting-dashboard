@@ -1,5 +1,5 @@
 // BD Tracker Churn Waterfall tab (2026-11-24): the worker runs Metabase card
-// 3565 and shapes it; the page shows every brand (W1) and a C3-style cohort
+// 4060 and shapes it; the page shows every brand (W1) and a C3-style cohort
 // grid (W2). Alex's rules: pilots count from their first invoice; a churned
 // brand's churn date is the last month it was invoiced.
 const fs=require('fs'),vm=require('vm');
@@ -9,7 +9,7 @@ let pass=0,fail=0;const ck=(n,g,w)=>{const ok=JSON.stringify(g)===JSON.stringify
 // ── 1. Worker: run the card, shape it, cache it ─────────────────────────────
 const src=load(process.env.WORKER_SRC||'worker.js');
 const W={console:{log(){},warn(){},error(){}},Date,JSON,Math};vm.createContext(W);
-vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{bdWfShape,bdWfNative,bdWfDefaultsNeutral,fetchBdWaterfall,BD_WF_CARD,BD_WF_KV,METABASE_URL,MB_ROW_CAP});',W);
+vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{bdWfShape,bdWfNative,bdWfDefaultsNeutral,fetchBdWaterfall,BD_WF_CARD,BD_WF_KV,BD_WF_SQL,METABASE_URL,MB_ROW_CAP});',W);
 const COLS=['BRAND_KEY','BRAND_NAME','SOURCE','GROUP_NAME','CHURN_STATUS','HUBSPOT_STAGE','CHURN_MONTH','LAST_INVOICED_MONTH','CHURN_SOURCE','MONTHS_UNTIL_CHURN','MONTHS_INVOICED',
   'EVER_IMPLEMENTED_WIDGET','EVER_PAID_INVOICE','CHURN_TYPE','COMPANY_SEGMENT','AB_TEST','WEB_TIER_AT_CHURN','WEB_TIER_SOURCE','SELF_SELECTED_TRAFFIC','IMPLIED_TRAFFIC','IMPLIED_VIEWS_30D',
   'PRODUCTS_EVER_LIVE_COUNT','PRODUCTS_LIVE_AT_CHURN_COUNT','PACKAGE','PILOT_STATUS','FIRST_MONTH',"'2026-07'","'2026-08'","'2026-09'","'2026-10'"];
@@ -22,12 +22,12 @@ const rows=[row('1','Stay Co','Active',null,'2026-10','2026-07',[1000,1000,1000,
   row('5','Paused Co','Paused','2026-10','2026-09','2026-08',[null,'1,200',1200,0],{mi:2})];
 const ok=(j)=>({ok:true,status:200,json:async()=>j,text:async()=>JSON.stringify(j)});
 let calls=[];
-// The card as GET /api/card/3565 returns it: native SQL plus filters that all carry saved defaults.
+// The card as GET /api/card/4060 returns it: native SQL plus filters that all carry saved defaults.
 const TAGS={hide_pilot_initiation_fee:{type:'boolean',name:'hide_pilot_initiation_fee',default:[true],required:true},
   basis:{type:'text',name:'basis',default:['All invoiced'],required:true},
   package:{type:'text',name:'package',default:['Pro','Hero']},churn_type:{type:'text',name:'churn_type',default:['Board Defined'],required:false},
   products_ever_live:{type:'number',name:'products_ever_live'}};
-const CARD={id:3565,database_id:67,dataset_query:{database:67,type:'native',native:{query:'select 1 -- card sql',"template-tags":TAGS}}};
+const CARD={id:4060,database_id:67,dataset_query:{database:67,type:'native',native:{query:'select 1 -- card sql',"template-tags":TAGS}}};
 let dsRows=rows;
 const CURROWS=[['1','Stay Co','2026-07','2026-07',1000,1,0,'2026-11'],['2','Gone Co','2026-07','2026-07',0,0,0,'2026-11'],
   ['901','Fresh Pilot','2026-11','2026-11',3000,1,0,'2026-11'],['902','Refunded Co',null,'2026-03',0,0,0,'2026-11']];
@@ -36,7 +36,7 @@ const RCROWS=[['1','2026-11-05',1000,'2026-11-05',0,null,0,null,1,null,1,'2026-1
 const CATCOLS=['CATEGORY','AMOUNT','MULTI_MONTH','INVOICES','BRANDS','MONTH','BRANDS_BILLED','BRANDS_CREDITED'];
 const CATROWS=[['plan',3000,1000,3,3,'2026-10',4,1],['pilot_initiation_fee',2500,0,1,1,'2026-10',4,1],['review',300,0,2,1,'2026-10',4,1],['credits',-200,0,1,1,'2026-10',4,1]];
 W.fetch=async(url,init)=>{calls.push({url,init});
-  if(url.endsWith('/api/card/3565'))return ok(CARD);
+  if(url.endsWith('/api/card/4060'))return ok(CARD);
   if(url.endsWith('/api/dataset')){if(/with d as/.test(JSON.parse(init.body).native.query))return ok({status:'completed',data:{cols:[{name:'BRAND_KEY'},{name:'LIVE'},{name:'DATA_FROM'}],rows:[['1','quant=2026-07,2026-10;sticker=2026-08','2025-12'],['2','sticker=2026-08','2025-12']]}});
     if(/rnames as/.test(JSON.parse(init.body).native.query))return ok({status:'completed',data:{cols:['BRAND_KEY','NAME','FG','FA','CUR_NET','LIVE','DISCARDED','MONTH'].map(name=>({name})),rows:CURROWS}});
     if(/with cm as/.test(JSON.parse(init.body).native.query))return ok({status:'completed',data:{cols:RCCOLS.map(name=>({name})),rows:RCROWS}});
@@ -49,7 +49,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   const env={METABASE_API_KEY:'k',CONTENT_STORE:KV};
   const d=JSON.parse(JSON.stringify(await W.fetchBdWaterfall(env,false)));
   const dsCalls=calls.filter(c=>c.url.endsWith('/api/dataset')).map(c=>JSON.parse(c.init.body));
-  ck('the worker reads the saved card, runs its SQL, the category query and the Recurly status query',[calls.filter(c=>c.url.endsWith('/api/card/3565')).length,dsCalls.length],[1,5]);
+  ck('the worker reads the saved card, runs its SQL, the category query and the Recurly status query',[calls.filter(c=>c.url.endsWith('/api/card/4060')).length,dsCalls.length],[1,5]);
   const sent=dsCalls.find(q=>/card sql/.test(q.native.query));
   const cq=dsCalls.find(q=>/with base as/.test(q.native.query));
   ck('  the category query covers last complete month, Recurly charges and credits, test accounts out',[/dateadd\(month, -1, date_trunc\('month', current_date\)\)/.test(cq.native.query),/'1475', '1433'/.test(cq.native.query),/i\.number <> '5291'/.test(cq.native.query)],[true,true,true]);
@@ -62,7 +62,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   ck('FIRST_MONTH (a timestamp) becomes YYYY-MM',d.brands.map(b=>b.fm),['2026-07','2026-07','2026-09','2026-08','2026-08']);
   ck('amounts stay null where the card is empty, and "1,200" is a number',[d.brands[1].a,d.brands[4].a],[[500,500,0,null],[null,1200,1200,0]]);
   ck('fields by name: status, churn months, pilot, implemented',[d.brands[1].st,d.brands[1].hsCh,d.brands[1].li,d.brands[2].pil,d.brands[3].impl],['Churned','2026-10','2026-08','Pilot (not converted)',false]);
-  ck('meta names the card and its Metabase link',[d.meta.card,d.meta.url],[3565,'https://frontrowmd.metabaseapp.com/question/3565']);
+  ck('meta names the card and its Metabase link',[d.meta.card,d.meta.url],[4060,'https://frontrowmd.metabaseapp.com/question/4060']);
   ck('the result is cached in KV',!!kv[W.BD_WF_KV],true);
   calls=[];const again=await W.fetchBdWaterfall(env,false);
   ck('  a second load reads the cache, no Metabase run',[calls.length,again.cached],[0,true]);
@@ -80,23 +80,35 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   const big=Array.from({length:W.MB_ROW_CAP},(_,i)=>row(String(i+10),'B'+i,'Active',null,'2026-10','2026-07',[1,1,1,1]));
   const exp=big.map(r=>{const o={};COLS.forEach((c,i)=>o[c]=r[i]);return o;});
   const more=big.concat([row('9999','Extra','Active',null,'2026-10','2026-07',[1,1,1,1])]);
-  W.fetch=async(url,init)=>{calls.push({url,init});if(url.endsWith('/api/card/3565'))return ok(CARD);if(url.endsWith('/api/dataset'))return ok({status:'completed',data:{cols:COLS.map(name=>({name})),rows:big}});
+  W.fetch=async(url,init)=>{calls.push({url,init});if(url.endsWith('/api/card/4060'))return ok(CARD);if(url.endsWith('/api/dataset'))return ok({status:'completed',data:{cols:COLS.map(name=>({name})),rows:big}});
     if(url.endsWith('/api/dataset/json'))return ok(more.map(r=>{const o={};COLS.forEach((c,i)=>o[c]=r[i]);return o;}));return {ok:false,status:404,text:async()=>''};};
   calls=[];const d2=await W.fetchBdWaterfall(env,true);
   const cardCalls=calls.filter(c=>!(c.init&&typeof c.init.body==='string'&&/with (base|cm|d) as|rnames as/.test(c.init.body)));
-  ck('at the row cap it switches to the uncapped dataset export (no card column settings)',[cardCalls.map(c=>c.url.replace(W.METABASE_URL,'')),d2.brands.length],[['/api/card/3565','/api/dataset','/api/dataset/json'],W.MB_ROW_CAP+1]);
+  ck('at the row cap it switches to the uncapped dataset export (no card column settings)',[cardCalls.map(c=>c.url.replace(W.METABASE_URL,'')),d2.brands.length],[['/api/card/4060','/api/dataset','/api/dataset/json'],W.MB_ROW_CAP+1]);
   const xc=cardCalls[2];
   ck('  the export is sent form-encoded, unformatted, with the same query',[xc.init.headers['Content-Type'],/&format_rows=false$/.test(xc.init.body),JSON.parse(decodeURIComponent(xc.init.body.slice(6).replace(/&format_rows=false$/,''))).native.query],['application/x-www-form-urlencoded',true,'select 1 -- card sql']);
-  W.fetch=async(url,init)=>{if(url.endsWith('/api/card/3565'))return ok(CARD);if(url.endsWith('/api/dataset'))return ok({status:'completed',data:{cols:COLS.map(name=>({name})),rows:big}});
+  W.fetch=async(url,init)=>{if(url.endsWith('/api/card/4060'))return ok(CARD);if(url.endsWith('/api/dataset'))return ok({status:'completed',data:{cols:COLS.map(name=>({name})),rows:big}});
     if(url.endsWith('/api/dataset/json'))return ok(more.map(r=>{const o={};COLS.slice(0,-1).forEach((c,i)=>o[c]=r[i]);return o;}));return {ok:false,status:404,text:async()=>''};};
   const r2=await W.fetchBdWaterfall(env,true);
   ck('  an export missing a month column is an error (here: the last good copy is shown, saying why)',[!!r2.stale,/month columns/.test((r2.stale||{}).error)],[true,true]);
   // Metabase timing out (Alex, 2026-11-24: "Metabase /api/dataset 524"): the last good copy, flagged stale.
-  W.fetch=async(url,init)=>{if(url.endsWith('/api/card/3565'))return ok(CARD);if(url.endsWith('/api/dataset')&&/card sql/.test(JSON.parse(init.body).native.query))return {ok:false,status:524,text:async()=>'error code: 524'};return {ok:false,status:404,text:async()=>''};};
+  W.fetch=async(url,init)=>{if(url.endsWith('/api/card/4060'))return ok(CARD);if(url.endsWith('/api/dataset')&&/card sql/.test(JSON.parse(init.body).native.query))return {ok:false,status:524,text:async()=>'error code: 524'};return {ok:false,status:404,text:async()=>''};};
   const r3=await W.fetchBdWaterfall(env,true);
   ck('a Metabase timeout serves the last good copy with a note and when it is from',[!!r3.brands,/did not answer in time/.test(r3.stale.error),!!r3.stale.asOf],[true,true,true]);
   let e3='';try{await W.fetchBdWaterfall({METABASE_API_KEY:'k',CONTENT_STORE:{get:async()=>null,put:async()=>{}}},true);}catch(e){e3=e.message;}
   ck('  with no saved copy at all it is still an error, never an empty tab',/524/.test(e3),true);
+  // Card 3565 was retired 2026-12-02 and its successor sits in a personal collection the key may not open.
+  for(const st of [403,404]){
+    const seen=[];
+    W.fetch=async(url,init)=>{seen.push(url.replace(W.METABASE_URL,''));if(url.endsWith('/api/card/4060'))return {ok:false,status:st,text:async()=>"You don't have permissions to do that."};
+      if(url.endsWith('/api/dataset'))return ok({status:'completed',data:{cols:COLS.map(name=>({name})),rows}});return {ok:false,status:404,text:async()=>''};};
+    const r4=await W.fetchBdWaterfall({METABASE_API_KEY:'k',CONTENT_STORE:{get:async()=>null,put:async()=>{}}},true);
+    ck('an unreadable card ('+st+') falls back to the worker\u2019s copy of its SQL, not an error',[!!r4.stale,r4.brands.length,r4.meta.via],[false,rows.filter(r=>r[0]&&r[COLS.indexOf('FIRST_MONTH')]).length,'sql-copy']);
+  }
+  ck('  the copy reads the dbt table, unfiltered, All invoiced only',[/int_brand_month_churn_all_invoiced/.test(W.BD_WF_SQL),/_paid_only/.test(W.BD_WF_SQL),/\{\{/.test(W.BD_WF_SQL)],[true,false,false]);
+  W.fetch=async(url)=>url.endsWith('/api/card/4060')?{ok:false,status:500,text:async()=>'boom'}:{ok:false,status:404,text:async()=>''};
+  let e5='';try{await W.fetchBdWaterfall({METABASE_API_KEY:'k',CONTENT_STORE:{get:async()=>null,put:async()=>{}}},true);}catch(e){e5=e.message;}
+  ck('  any other card error is still reported',/4060 500/.test(e5),true);
   ck('the card is run by id when its own filters have no saved defaults (so a Metabase cache can answer)',[W.bdWfDefaultsNeutral(TAGS),W.bdWfDefaultsNeutral({basis:{default:['All invoiced']},hide_pilot_initiation_fee:{default:[false]},package:{}}),W.bdWfDefaultsNeutral({hide_pilot_initiation_fee:{default:[true]}})],[false,true,false]);
   const wsrc=fs.readFileSync('worker.js','utf8');
   ck('the route is signed-in only',/url\.pathname === '\/api\/bd-waterfall'\) \{[\s\S]{0,200}if \(!\(await authed\(\)\)\) return jr\(\{ error: 'Unauthorized' \}, 401\);/.test(wsrc),true);
@@ -423,7 +435,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    ck('  Recurly State, Paused At, Remaining Pause Cycles and Resume At are columns',['Recurly State','Paused At','Remaining Pause Cycles','Resume At'].every(h=>x.indexOf('>'+h+'</th>')>0)&&/<span class="bd-wf-rcs paused">paused<\/span><\/td><td class="bd-wf-x">2026-09-25<\/td><td class="m bd-wf-x">1<\/td><td class="bd-wf-x">2026-12-25<\/td>/.test(x),true);
    ck('  and Recurly State is a filter',/<label>Recurly State<select[^>]*><option value="">All \(5\)<\/option>[\s\S]*?<option value="paused">paused \(1\)<\/option>/.test(x),true);
    P.bdWfSet('cols','default');P.BD.wf=prev;P.BD.app=prevApp;}
-  P.BD.wf={error:'Metabase /api/card/3565/query 403: You don\'t have permissions to do that.'};h=R();
+  P.BD.wf={error:'Metabase /api/card/4060/query 403: You don\'t have permissions to do that.'};h=R();
   ck('a Metabase failure is an error band, never an empty grid',/Billing data unavailable/.test(h)&&/collection must be visible/.test(h)&&!/bd-sec-wf2/.test(h),true);
   ck('W2\u2019s first column matches .rwtbl\u2019s sticky offset',[P.BD_WF_W_LBL,+((html.match(/\.rwtbl \.rw-n\{[^}]*left:(\d+)px/)||[])[1])],[78,78]);
   ck('Refresh re-runs the card once the tab has been opened',/if\(BD\.wf\)bdWfFetch\(true\);/.test(html),true);
