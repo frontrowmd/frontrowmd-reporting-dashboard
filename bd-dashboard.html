@@ -425,6 +425,8 @@ circle.bd-bs-sl{stroke-width:28}
 .bd-wf-fwrap{margin:0 24px}
 .bd-wf-fbody{background:#fff;border:1px solid var(--border);border-top:0;border-radius:0 0 12px 12px;padding:12px 16px 14px}
 .bd-wf-fbody.drop{position:fixed;z-index:54;max-height:65vh;overflow:auto;box-shadow:0 14px 30px rgba(2,15,24,.18);border-top:1px solid var(--border);border-radius:0 0 12px 12px}
+.bd-wf-pt-w{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bd-wf-pt-l{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--grey)}
+.bd-wf-leg .bd-wf-leg-g+.bd-bs-row,.bd-wf-leg .bd-wf-leg-g:first-child{margin-top:0}.bd-wf-leg .bd-bs-row+.bd-wf-leg-g{margin-top:12px}
 .bd-wf-only{font-style:normal;font-weight:600;text-transform:none;letter-spacing:0;color:var(--grey);opacity:.8}
 .bd-wf-ab{border-bottom:1px solid var(--border);padding-bottom:8px}
 .bd-wf-ab summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--grey)}
@@ -1113,11 +1115,11 @@ function _bdWfTypesOf(b,w){
   return Object.keys(o).filter(function(t){return o[t].indexOf(cm)>=0;});
 }
 var _bdWfPil='incl',_bdWfNI='excl',_bdWfMode='pct',_bdWfMetric='ret',_bdWfFrom='all';
-// Charge-type toggles (Alex, 2026-12-09): the Invoiced by category panel shows one of
-// Recurring / One-off / Pilot; the All Brands table can show all charges or one type.
-var _bdWfCatG='rec',_bdWfChg='all';
+// Charges (Alex, 2026-12-09; one switch since 2026-12-10): All / Recurring / One-off /
+// Pilot drives both the Invoiced by category panel and the All Brands table. The panel
+// header carries a copy of the filter bar's switch; both call bdWfSetChg.
+var _bdWfChg='all';
 var BD_WF_CHG_G=[['rec','Recurring'],['one','One-off'],['pil','Pilot']];
-function bdWfSetCatG(v){if(!BD_WF_CHG_G.some(function(g){return g[0]===v;})||_bdWfCatG===v)return;_bdWfCatG=v;renderBD();}
 // Category click-through (Alex, 2026-12-09): a click on a slice or legend row of
 // Invoiced by category filters the All Brands table to that category's brands in
 // that month (worker categories[].by), adds a column with each brand's amount in
@@ -1187,7 +1189,10 @@ function _bdWfFStick(){
   var tg=hd.querySelector&&hd.querySelector('.bd-wf-fh-tg');
   if(tg){tg.style.display=(stuck||_bdWfFDropOn)?'':'none';tg.textContent=_bdWfFDropOn?'Hide filters \u25b4':'Edit filters \u25be';if(tg.setAttribute)tg.setAttribute('aria-expanded',String(_bdWfFDropOn));}
 }
-function bdWfSetChg(v){if(v!=='all'&&!BD_WF_CHG_G.some(function(g){return g[0]===v;}))return;if(_bdWfChg===v)return;_bdWfChg=v;_bdWfShow=BD_WF_PAGE;renderBD();}
+function bdWfSetChg(v){if(v!=='all'&&!BD_WF_CHG_G.some(function(g){return g[0]===v;}))return;if(_bdWfChg===v)return;_bdWfChg=v;
+  // A picked category outside the new charge type would be hidden from the donut: drop it.
+  if(_bdWfCatF&&v!=='all'){var c=BD_WF_CATS.filter(function(x){return x[0]===_bdWfCatF;})[0];if(c&&c[3]!==BD_WF_GRP[v]){_bdWfCatF='';if(_bdWfSort==='cat'){_bdWfSort='first';_bdWfSortDir=1;}}}
+  _bdWfShow=BD_WF_PAGE;renderBD();}
 function _bdWfPillF(cur,v,label,fn,tip){
   var on=cur===v;
   return '<span role="radio" aria-checked="'+on+'" tabindex="0"'+(tip?' title="'+_bdEsc(tip)+'"':'')+' onclick="'+fn+'(\''+v+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();'+fn+'(\''+v+'\')}" class="bd-wf-pf'+(on?' on':'')+'">'+label+'</span>';
@@ -1713,8 +1718,30 @@ function _bdWfAugment(wf){
       fm:fm,a:wf.months.map(function(m){return x!=='new'&&m>=fm?0:null;}),cur:c.v,x:x});
   });
 }
+// Converted means converted AFTER the pilot (2026-12-10). The card (and bdWfCurrent's
+// plan flag) call a pilot converted off ANY plan bill, including ones from before the
+// pilot: Physician's Choice (restart) billed on bill.com 2024-25, came back through a
+// pilot in Nov 2026 with no plan bill since (app pilot still collecting data), and stayed
+// in with Pilots Excluded. Here a pilot is converted once it has a recurring amount (the
+// month's invoiced amount less one-offs and pilot fees, so bill.com counts) in or after
+// the month of its first pilot fee; otherwise it reads "Pilot (not converted)". Only
+// ever downgrades; without the charge split (or no pilot fee in it) the label stays.
+// The chat's chatWfAugment (worker.js) runs the same rule: keep them alike.
+function _bdWfPilConv(wf){
+  var ch=wf.charges;if(!ch||ch.error||!ch.byKey)return;
+  var ms=wf.months||[];
+  wf.brands.forEach(function(b){
+    if(!/converted/i.test(b.pil||'')||/not converted/i.test(b.pil))return;
+    var bm=ch.byKey[b.k];if(!bm)return;
+    var pm=Object.keys(bm).filter(function(m){return bm[m][1]>0;}).sort()[0];if(!pm)return;
+    var rec=function(m,v){if(v==null||m<pm)return false;var x=bm[m]||[0,0];return (Number(v)||0)-x[0]-x[1]>0.005;};
+    var conv=ms.some(function(m,i){return rec(m,b.a&&b.a[i]);})||(!!wf.curM&&rec(wf.curM,b.cur));
+    if(!conv)b.pil='Pilot (not converted)';
+  });
+}
 function _bdWfFlagsAll(wf){
   _bdWfAugment(wf);
+  if(!wf._pilConv){_bdWfPilConv(wf);try{Object.defineProperty(wf,'_pilConv',{value:true,enumerable:false,writable:true,configurable:true});}catch(_){wf._pilConv=true;}}
   // Flags read Recurly state from BD.app too: redo them when it arrives.
   var appNow=(typeof BD!=='undefined'&&BD.app&&!BD.app.error)?BD.app:null;
   if(wf._flagged&&wf._flagApp===appNow)return;
@@ -1931,13 +1958,16 @@ function _bdWfInvRow(wf,lastInv,now,unfiltered,list){
     +'<div class="bd-wf-inv-n">Recurly charges by invoice date. '+tableNote+(unfiltered?'':narrow?' Narrowed to the filtered brands.':' Not narrowed by the filters (refresh to load per-brand amounts).')+'</div></div>';
   return '<div class="bd-wf-row2">'+card+_bdWfCatPie(mix,c)+'</div>';
 }
-// One group at a time (Alex, 2026-12-09): a Recurring / One-off / Pilot toggle in
-// the header; the donut and legend show that group's categories, shares within the
-// group; the centre rests on the group's total and its share of all charges.
+// Follows the Charges filter (Alex, 2026-12-10: "replace the toggle on the Invoiced by
+// category chart with a copy of the Charges filter"): All shows every category, the
+// legend grouped under Recurring / One-off / Pilot; a type shows that group's
+// categories, shares within the group, the centre on its total and share of all.
 function _bdWfCatPie(mix,c){
   var all=mix.total;if(!all)return '';
-  var gk=_bdWfCatG,gl=BD_WF_GRP[gk]||'Recurring',rows=mix.rows.filter(function(x){return x.type===gl;});
-  var gt=gk==='one'?mix.oneOff:gk==='pil'?mix.pil:mix.rec;
+  var gk=_bdWfChg,isAll=!BD_WF_GRP[gk],gl=isAll?'All charges':BD_WF_GRP[gk],rows=isAll?mix.rows:mix.rows.filter(function(x){return x.type===gl;});
+  var gt=isAll?all:gk==='one'?mix.oneOff:gk==='pil'?mix.pil:mix.rec;
+  // All: slices run group by group, largest first within each, so the legend reads the same way.
+  if(isAll){var go={Recurring:0,'One-off':1,Pilot:2};rows=rows.slice().sort(function(a,b){return (go[a.type]-go[b.type])||(b.amt-a.amt);});}
   var R=94,r=68,cx=100,cy=100,a0=-Math.PI/2,paths='',GAP=0.014;
   var pt=function(rad,a){return (cx+rad*Math.cos(a)).toFixed(2)+','+(cy+rad*Math.sin(a)).toFixed(2);};
   var pc=function(v,of){if(!of)return '';var p=v/of*100;return (p<1&&p>0?p.toFixed(1):Math.round(p))+'%';};
@@ -1951,20 +1981,26 @@ function _bdWfCatPie(mix,c){
       :'<path class="bd-bs-sl'+(_bdWfCatF===x.k?' sel':'')+'" d="M'+pt(R,s0)+' A'+R+','+R+' 0 '+big+' 1 '+pt(R,s1)+' L'+pt(r,s1)+' A'+r+','+r+' 0 '+big+' 0 '+pt(r,s0)+' Z" fill="'+x.col+'"'+ev(x)+'/>';
     a0+=span;});
   if(!rows.length)paths='<circle cx="100" cy="100" r="'+((R+r)/2)+'" fill="none" stroke="rgba(23,44,69,.08)" stroke-width="'+(R-r)+'"/>';
-  var leg=rows.map(function(x){return '<div class="bd-bs-row bd-wf-leg-r'+(_bdWfCatF===x.k?' sel':'')+'"'+ev(x)+'><span class="bd-bs-dot" style="background:'+x.col+'"></span>'
+  var legRow=function(x){return '<div class="bd-bs-row bd-wf-leg-r'+(_bdWfCatF===x.k?' sel':'')+'"'+ev(x)+'><span class="bd-bs-dot" style="background:'+x.col+'"></span>'
       +'<div class="bd-bs-nm">'+x.l+'<div class="bd-bs-det">'+cnt(x)+'</div></div>'
       +'<div class="bd-bs-bar"><span style="width:'+(gt?(x.amt/gt*100).toFixed(1):0)+'%;background:'+x.col+'"></span></div>'
-      +'<div class="bd-bs-n">'+f$(x.amt)+'</div><div class="bd-bs-p">'+pc(x.amt,gt)+'</div></div>';}).join('');
-  var tog=BD_WF_CHG_G.map(function(g){var v=g[0]==='one'?mix.oneOff:g[0]==='pil'?mix.pil:mix.rec;
-    return _bdWfPillF(gk,g[0],g[1]+' <i>'+pc(v,all)+'</i>','bdWfSetCatG',g[1]+': '+f$(v)+' of '+f$(all)+' charged in '+_bdWfLbl(c.month));}).join('');
-  var ctr=f$(gt),ctrL=gl+' · '+pc(gt,all)+' of charges';
+      +'<div class="bd-bs-n">'+f$(x.amt)+'</div><div class="bd-bs-p">'+pc(x.amt,gt)+'</div></div>';};
+  var grpH=function(l,v){return '<div class="bd-wf-leg-g"><span>'+l+'</span><b>'+f$(v)+'</b><i>'+pc(v,all)+' of all</i></div>';};
+  var leg=isAll
+    ?BD_WF_CHG_G.map(function(g){var rs=rows.filter(function(x){return x.type===g[1];});if(!rs.length)return '';
+      return grpH(g[1],g[0]==='one'?mix.oneOff:g[0]==='pil'?mix.pil:mix.rec)+rs.map(legRow).join('');}).join('')
+    :grpH(gl,gt)+(rows.map(legRow).join('')||'<div class="bd-wf-leg-e">No '+gl.toLowerCase()+' charges in '+_bdWfLbl(c.month)+'.</div>');
+  // The same switch as the filter bar's Charges (bdWfSetChg), with each type's share.
+  var tog=_bdWfPillF(gk,'all','All','bdWfSetChg','Every charge: '+f$(all)+' in '+_bdWfLbl(c.month))
+    +BD_WF_CHG_G.map(function(g){var v=g[0]==='one'?mix.oneOff:g[0]==='pil'?mix.pil:mix.rec;
+    return _bdWfPillF(gk,g[0],g[1]+' <i>'+pc(v,all)+'</i>','bdWfSetChg',g[1]+': '+f$(v)+' of '+f$(all)+' charged in '+_bdWfLbl(c.month));}).join('');
+  var ctr=f$(gt),ctrL=isAll?'All charges':gl+' · '+pc(gt,all)+' of charges';
   return '<div class="bd-bs bd-wf-pie'+(_bdWfCatF?' catf':'')+'" data-ctr="'+_bdEsc(ctr)+'" data-ctr-l="'+_bdEsc(ctrL)+'">'
     +'<div class="bd-wf-pie-h"><div><div class="bd-bs-t">Invoiced by category</div><div class="bd-bs-s">'+_bdWfLbl(c.month)+' Recurly charges, '+(mix.filt?'filtered brands, ':'')+'before credits and refunds · '+(hasBy?'click a category to list its brands below':'hover a slice')+'</div></div>'
-    +'<div class="bd-wf-pt" role="radiogroup" aria-label="Charge type">'+tog+'</div></div>'
+    +'<div class="bd-wf-pt-w"><span class="bd-wf-pt-l">Charges</span><div class="bd-wf-pt" role="radiogroup" aria-label="Charges">'+tog+'</div></div></div>'
     +'<div class="bd-wf-pie-b"><div class="bd-bs-donut"><svg viewBox="0 0 200 200" role="img" aria-label="'+_bdEsc(gl)+' charges by category">'+paths+'</svg>'
     +'<div class="bd-bs-ctr"><div class="bd-bs-cn">'+_bdEsc(ctr)+'</div><div class="bd-bs-cl">'+_bdEsc(ctrL)+'</div></div></div>'
-    +'<div class="bd-wf-leg"><div class="bd-wf-leg-g"><span>'+gl+'</span><b>'+f$(gt)+'</b><i>'+pc(gt,all)+' of all</i></div>'
-    +(leg||'<div class="bd-wf-leg-e">No '+gl.toLowerCase()+' charges in '+_bdWfLbl(c.month)+'.</div>')+'</div></div>'
+    +'<div class="bd-wf-leg">'+leg+'</div></div>'
     +'<div class="bd-bs-tip"></div></div>';
 }
 // W2's flagged brands (Alex, 2026-11-24): the brands in the grid that carry
@@ -2138,7 +2174,7 @@ function _bdWfW2Section(list,months,now,opt){
   h+=_bdWfW2Flagged(gl,from,now);
   h+='<div style="font-size:10px;color:var(--grey);margin-top:14px;font-style:italic;line-height:1.6">'
     +'<strong style="color:var(--navy)">How it is counted.</strong> Rows are the month of each brand’s first invoice above $0, in Recurly or bill.com; pilot brands start at their Pilot Initiation Fee invoice'
-    +(_bdWfPil==='excl'?' (pilots with no plan bill yet are excluded by the Pilots switch above)':'')+'. '
+    +(_bdWfPil==='excl'?' (pilots with no recurring bill since their pilot fee are excluded by the Pilots switch above)':'')+'. '
     +'A brand is churned when Metabase marks it Churned or Paused (HubSpot’s stage, else an ended Recurly subscription or a discarded app brand), and its churn date is the last month it was invoiced — not HubSpot’s Pause/Churn Date, which the brand’s tooltip in W1 still shows. '
     +'Active brands count as retained in every month, even when an invoice is missing'+(opt.stale?' ('+opt.stale+' active brand'+(opt.stale===1?' has':'s have')+' not been invoiced in the last two complete months)':'')+'. '
     +(_bdWfNI==='excl'?niOut+' Never Implemented churn'+(niOut===1?' is':'s are')+' left out. ':'')
@@ -2187,7 +2223,7 @@ function _bdWfRender(){
     +(nActRc!=null
       ?kpi('#22C55E','Active',nActRc.toLocaleString(),'Billing or paused in Recurly today, prepaid multi-month plans included','Brands with a Recurly subscription that is active and past any trial, or paused. Trials, subscriptions starting later and onboarding sign-ups are not counted.')
       :kpi('#22C55E','Active',nAct.toLocaleString(),'Recurly could not be read: brands whose Churn Status is Active'))
-    +kpi('#8B5CF6','Pilot',nPil.toLocaleString(),'Brands that paid a pilot initiation fee','Counted from their initiation-fee invoice, converted to a plan or not.')
+    +kpi('#8B5CF6','Pilot',nPil.toLocaleString(),_bdWfPil==='excl'?'Pilots excluded: only pilots that converted to a plan':'Brands that paid a pilot initiation fee',_bdWfPil==='excl'?'Pilots with no recurring bill since their pilot fee are left out; converted pilots stay.':'Counted from their initiation-fee invoice, converted to a plan or not.')
     +kpi('#F59E0B','Paused',nPa.toLocaleString(),'Churn Status Paused; Retention counts them as churned')
     +kpi('#EF4444','Churned',nCh.toLocaleString(),'Stopped billing; churn month = last month invoiced')+'</div>';
   h+=_bdWfInvRow(wf,lastInv,now,list.length===all.length,list);
@@ -2250,11 +2286,11 @@ function _bdWfRender(){
   });
   fb+=row(BD_WF_FROWS[2]);
   fb+=_bdWfSeg('Pilots',_bdWfPill(_bdWfPil,'incl','Included','pil','Pilot brands count from their Pilot Initiation Fee invoice')
-    +_bdWfPill(_bdWfPil,'excl','Excluded','pil','Leave out pilot brands with no plan bill yet (Metabase’s Hide Pilot Initiation Fee)'));
+    +_bdWfPill(_bdWfPil,'excl','Excluded','pil','Leave out pilot brands with no recurring bill since their pilot fee (a plan billed before the pilot does not count as converting)'));
   var _chgOk=wf.charges&&!wf.charges.error&&wf.charges.byKey;
-  fb+=_bdWfSeg('Charges <em class="bd-wf-only">All Brands table</em>',_bdWfPillF(_bdWfChg,'all','All','bdWfSetChg','Every charge, as the Metabase question gives it')
+  fb+=_bdWfSeg('Charges <em class="bd-wf-only">category chart + All Brands</em>',_bdWfPillF(_bdWfChg,'all','All','bdWfSetChg','Every charge, as the Metabase question gives it')
     +BD_WF_CHG_G.map(function(g){return _bdWfPillF(_bdWfChg,g[0],g[1],'bdWfSetChg',
-      _chgOk?{rec:'Plans, web traffic and ClinicianAI (the card amount less one-offs and pilot fees, so bill.com and credits land here)',one:'Clinician reviews, analyses and other one-off charges, from Recurly',pil:'Pilot initiation fees, from Recurly'}[g[0]]+'. All Brands table only.':'The charge split did not load; refresh to retry.');}).join(''));
+      _chgOk?{rec:'Plans, web traffic and ClinicianAI. In All Brands, the card amount less one-offs and pilot fees, so bill.com and credits land there; the category chart shows Recurly charges before credits',one:'Clinician reviews, analyses and other one-off charges, from Recurly',pil:'Pilot initiation fees, from Recurly'}[g[0]]+'. Sets Invoiced by category and All Brands.':'The charge split did not load; refresh to retry.');}).join(''));
   // First invoice month (redesigned 2026-12-09): quick ranges, then a joined From → To box.
   fb+='</div><div class="bd-wf-bar">'+(function(){
     var pool=_bdWfFilter(all,'fm',true),cnt={},lo='',hi='';
@@ -2290,7 +2326,7 @@ function _bdWfRender(){
   if(_bdWfPil!=='incl')chip('<i>Pilots</i> Excluded','bdWfSet(\'pil\',\'incl\')');
   if(_bdWfFlagF)chip('<i>Abnormalities</i> '+_bdEsc(flSel),'bdWfSetFlagF(\'\')');
   if(_bdWfQ)chip('<i>Search</i> “'+_bdEsc(_bdWfQ)+'”','bdWfClearQ()');
-  if(_bdWfChg!=='all')chip('<i>Charges</i> '+_bdEsc(BD_WF_GRP[_bdWfChg]||_bdWfChg)+' <em>table</em>','bdWfSetChg(\'all\')');
+  if(_bdWfChg!=='all')chip('<i>Charges</i> '+_bdEsc(BD_WF_GRP[_bdWfChg]||_bdWfChg),'bdWfSetChg(\'all\')');
   if(_bdWfCatF){var _cl=(BD_WF_CATS.filter(function(c){return c[0]===_bdWfCatF;})[0]||[0,_bdWfCatF])[1];chip('<i>Category</i> '+_bdEsc(_cl)+' <em>table</em>','bdWfSetCatF(\'\')');}
   var nF=act.length;
   var fh='<div class="bd-wf-fh-in"><div class="bd-wf-fh-l"><span class="bd-wf-fh-t">Filters</span>'

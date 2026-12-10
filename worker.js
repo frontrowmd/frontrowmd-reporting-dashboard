@@ -12326,6 +12326,19 @@ function chatWfAugment(d) {
         a: months.map(m => (x !== 'new' && m >= fm) ? 0 : null), cur: c.v, x });
     });
   }
+  // Converted means converted AFTER the pilot (2026-12-10): the page's _bdWfPilConv
+  // (bd-dashboard.html), keep them alike. A card "Pilot (converted)" with no recurring
+  // amount (invoiced less one-offs and pilot fees, bill.com included) in or after the
+  // month of its first pilot fee reads "Pilot (not converted)". Only ever downgrades.
+  const ch = d.charges;
+  if (ch && !ch.error && ch.byKey) brands.forEach(b => {
+    if (!/converted/i.test(b.pil || '') || /not converted/i.test(b.pil)) return;
+    const bm = ch.byKey[b.k]; if (!bm) return;
+    const pm = Object.keys(bm).filter(m => bm[m][1] > 0).sort()[0]; if (!pm) return;
+    const rec = (m, v) => { if (v == null || m < pm) return false; const x = bm[m] || [0, 0]; return (Number(v) || 0) - x[0] - x[1] > 0.005; };
+    const conv = months.some((m, i) => rec(m, b.a && b.a[i])) || (!!curM && rec(curM, b.cur));
+    if (!conv) b.pil = 'Pilot (not converted)';
+  });
   return { months, last, curM, brands };
 }
 async function chatToolChurnWaterfall(env, input) {

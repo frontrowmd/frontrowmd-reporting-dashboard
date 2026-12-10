@@ -283,6 +283,14 @@ ck('over the daily limit: 429 with a reason',[lim.status,(await lim.json()).code
   const ex=await W.chatToolChurnWaterfall(envW,{view:'summary',pilots:'excl',from_month:'2026-07'});
   ck('pilots excl drops unconverted pilots only',ex.brands,5);
   ck('the cached payload is never mutated',JSON.parse(kvW['bd_waterfall_v10']).data.brands.length,5);
+  // Converted means a recurring bill in or after the pilot-fee month (2026-12-10), as the page's _bdWfPilConv.
+  {const base=JSON.parse(kvW['bd_waterfall_v10']);
+   base.data.charges={byKey:{c:{'2026-08':[0,80],'2026-09':[0,0]}}};kvW['bd_waterfall_v10']=JSON.stringify(base);
+   ck('  a "converted" pilot with a recurring bill after its fee stays in with pilots excl',(await W.chatToolChurnWaterfall(envW,{view:'summary',pilots:'excl',from_month:'2026-07'})).brands,5);
+   base.data.charges={byKey:{c:{'2026-08':[0,80],'2026-09':[0,80]}}};kvW['bd_waterfall_v10']=JSON.stringify(base);
+   ck('  one whose only bills since the fee are pilot fees reads not converted and drops out',(await W.chatToolChurnWaterfall(envW,{view:'summary',pilots:'excl',from_month:'2026-07'})).brands,4);
+   base.data.charges={error:'boom'};kvW['bd_waterfall_v10']=JSON.stringify(base);
+   ck('  no charge split: the card label stands',(await W.chatToolChurnWaterfall(envW,{view:'summary',pilots:'excl',from_month:'2026-07'})).brands,5);}
   // Churned = Churn Status exactly "Churned", dated by the record's Churn Month.
   kvW['bd_waterfall_v10']=JSON.stringify({t:Date.now(),data:{months,meta:{},brands:[
     {k:'d1',n:'Doveras',st:'Churned',fm:'2024-06',li:'2024-12',hsCh:'2026-09',chSrc:'HubSpot deal',impl:true,a:[null,null,null,null]},

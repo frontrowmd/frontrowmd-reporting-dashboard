@@ -477,7 +477,7 @@ function _bdWfW2Section(list,months,now,opt){
   h+=_bdWfW2Flagged(gl,from,now);
   h+='<div style="font-size:10px;color:var(--grey);margin-top:14px;font-style:italic;line-height:1.6">'
     +'<strong style="color:var(--navy)">How it is counted.</strong> Rows are the month of each brand’s first invoice above $0, in Recurly or bill.com; pilot brands start at their Pilot Initiation Fee invoice'
-    +(_bdWfPil==='excl'?' (pilots with no plan bill yet are excluded by the Pilots switch above)':'')+'. '
+    +(_bdWfPil==='excl'?' (pilots with no recurring bill since their pilot fee are excluded by the Pilots switch above)':'')+'. '
     +'A brand is churned when Metabase marks it Churned or Paused (HubSpot’s stage, else an ended Recurly subscription or a discarded app brand), and its churn date is the last month it was invoiced — not HubSpot’s Pause/Churn Date, which the brand’s tooltip in W1 still shows. '
     +'Active brands count as retained in every month, even when an invoice is missing'+(opt.stale?' ('+opt.stale+' active brand'+(opt.stale===1?' has':'s have')+' not been invoiced in the last two complete months)':'')+'. '
     +(_bdWfNI==='excl'?niOut+' Never Implemented churn'+(niOut===1?' is':'s are')+' left out. ':'')

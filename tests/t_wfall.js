@@ -318,10 +318,13 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   {const names=x=>[...x.matchAll(/<td class="bd-wf-b"[^>]*>(?:<span class="bd-wf-flag[^>]*>[^<]*<\/span>)?([^<]+)<span/g)].map(m=>m[1]);
    const cell=(x,n,mi)=>{let i=x.indexOf(n+'<span class="bd-wf-k"');i=x.lastIndexOf('<tr',i);const tr=x.slice(i,x.indexOf('</tr>',i));const tds=[...tr.matchAll(/<td class="m[^"]*"[^>]*>([^<]*)<\/td>/g)].map(m=>m[1]);return tds[tds.length-(P.BD.wf.curM?1:0)-P.BD.wf.months.length+mi];};
    P.BD.wf=d;let hc=R();const all0=names(hc),ms=d.months,iA=ms.indexOf('2026-08'),iO=ms.indexOf('2026-10');
-   ck('Charges toggle sits beside Pilots: All, Recurring, One-off, Pilot; All on',[...hc.matchAll(/onclick="bdWfSetChg\('(\w+)'\)"[^>]*class="bd-wf-pf( on)?"/g)].map(m=>[m[1],!!m[2]]),[['all',true],['rec',false],['one',false],['pil',false]]);
-   ck('  it comes right after the Pilots switch and says it is the table only',[hc.indexOf('Charges <em class="bd-wf-only">All Brands table</em>')>hc.indexOf('Pilots<span'),hc.indexOf('Pilots<span')>0],[true,true]);
+   const chgP=x=>[...x.matchAll(/onclick="bdWfSetChg\('(\w+)'\)"[^>]*class="bd-wf-pf( on)?"/g)].map(m=>[m[1],!!m[2]]);
+   ck('Charges toggle sits beside Pilots and is copied onto the category chart: All, Recurring, One-off, Pilot; All on (both)',chgP(hc),[['all',true],['rec',false],['one',false],['pil',false],['all',true],['rec',false],['one',false],['pil',false]]);
+   ck('  it comes right after the Pilots switch and names what it sets',[hc.indexOf('Charges <em class="bd-wf-only">category chart + All Brands</em>')>hc.indexOf('Pilots<span'),hc.indexOf('Pilots<span')>0],[true,true]);
+   ck('  the chart copy is labelled Charges',/<div class="bd-wf-pt-w"><span class="bd-wf-pt-l">Charges<\/span><div class="bd-wf-pt" role="radiogroup" aria-label="Charges">/.test(hc),true);
    P.bdWfSetChg('one');hc=R();
    ck('  One-off: only brands with one-off charges, at their Recurly amounts',[names(hc),cell(hc,'Stay Co',iA),cell(hc,'Stay Co',iO)],[['Stay Co'],'150','200']);
+   ck('  both copies switch together',chgP(hc).filter(x=>x[1]).map(x=>x[0]),['one','one']);
    ck('  the table header names the view, and Reset filters shows',[/All Brands · One-off charges<\/span>/.test(hc),/onclick="bdWfReset\(\)"/.test(hc)],[true,true]);
    P.bdWfSetChg('pil');hc=R();
    ck('  Pilot: only pilot fees',[names(hc),cell(hc,d.brands.find(b=>b.k==='3').n,ms.indexOf('2026-09'))],[[d.brands.find(b=>b.k==='3').n],'2,500']);
@@ -330,7 +333,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    ck('  Recurring = the card amount less one-offs and pilot fees, so the views add back up',cell(hc,'Stay Co',iA),sc.a[iA]==null?'':P._bdWfAmt(sc.a[iA]-150));
    const kp=x=>[...x.matchAll(/bd-wf-kpi-l">(\w+)<\/div><div class="bd-wf-kpi-v">([^<]+)/g)].map(m=>m[2]).join('|');
    const kRec=kp(hc);P.bdWfSetChg('all');
-   ck('  the KPI cards do not follow it (All Brands table only)',kRec,kp(R()));
+   ck('  the KPI cards do not follow it',kRec,kp(R()));
    P.bdWfSetChg('pil');P.bdWfReset();ck('  Reset puts it back to All',[P._bdWfChg,names(R())],['all',all0]);
    P.BD.wf=Object.assign({},d,{charges:{error:'boom'}});P.bdWfSetChg('one');
    ck('  a failed charge split leaves every brand showing (no empty table)',names(R()),all0);P.bdWfReset();P.BD.wf=d;}
@@ -370,17 +373,37 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    ck('  no category data: every brand shows',names(R()),all0);P.bdWfReset();P.BD.wf=d;
    P.bdWfSetF('ty','Board Defined');hc=R();
    ck('filtered: the count reads "N of 5 · filtered"',/<div class="bd-wf-cnt"><b>\d+<\/b><span>brands?<em>of 5 · filtered<\/em>/.test(hc),true);P.bdWfReset();}
+  // Converted = a recurring bill (amount less one-offs and pilot fees, bill.com included) in or after the pilot-fee month (2026-12-10).
+  {const mk=()=>({months:['2026-08','2026-09','2026-10'],curM:'2026-11',brands:[
+      {k:'pc',pil:'Pilot (converted)',a:[1797,null,12023],cur:null},           // bill.com plan before the pilot, Oct = fee + reviews only
+      {k:'ok',pil:'Pilot (converted)',a:[null,500,900],cur:null},              // fee in Sep, a plan bill in Oct (bill.com or Recurly)
+      {k:'cur',pil:'Pilot (converted)',a:[null,null,500],cur:300},             // fee in Oct, first plan bill this month so far
+      {k:'nf',pil:'Pilot (converted)',a:[100,100,100]},                        // no pilot fee in the split: label stands
+      {k:'np',pil:'Pilot (not converted)',a:[null,null,500]}],
+    charges:{byKey:{pc:{'2026-10':[5373,6650]},ok:{'2026-09':[0,500]},cur:{'2026-10':[0,500]},np:{'2026-10':[0,500]}}}});
+   let w=mk();P._bdWfPilConv(w);
+   ck('a "converted" pilot needs a recurring bill in or after its pilot-fee month; bills from before do not count',w.brands.map(b=>b.pil),['Pilot (not converted)','Pilot (converted)','Pilot (converted)','Pilot (converted)','Pilot (not converted)']);
+   w=mk();w.curM='';P._bdWfPilConv(w);ck('  without this month, a pilot whose first plan bill is this month reads not converted',w.brands[2].pil,'Pilot (not converted)');
+   w=mk();w.charges={error:'boom'};P._bdWfPilConv(w);ck('  no charge split: every card label stands',w.brands.map(b=>b.pil).filter(x=>x==='Pilot (converted)').length,4);}
+  {P.BD.wf=d;P.bdWfReset();P.bdWfSet('pil','excl');const hx=R();
+   ck('Pilots Excluded: the Pilot card says only converted pilots remain',/bd-wf-kpi-l">Pilot<\/div><div class="bd-wf-kpi-v">0<\/div><div class="bd-wf-kpi-s">Pilots excluded: only pilots that converted to a plan/.test(hx),true);P.bdWfReset();}
   // Billing Summary (Alex, 2026-11-24): renamed; last month's card on row 2 beside the category pie.
   P.BD.wf=d;h=R();
   ck('section W is Billing Summary, and its nav anchor too',/<span class="bd-sec-t">Billing Summary<\/span>/.test(h)&&/'bd-sec-wf0'\)">Billing Summary<\/a>/.test(html),true);
   ck('row 1 has no invoiced card; row 2 has it beside the pie',[/<div class="bd-wf-kpis">(?:(?!bd-wf-row2)[\s\S])*Invoiced in/.test(h),/<div class="bd-wf-row2"><div class="bd-wf-kpi bd-wf-inv"[^>]*><div class="bd-wf-kpi-l">Invoiced in Oct 26<\/div>/.test(h)],[false,true]);
-  ck('the pie opens on Recurring: plan split into monthly and prepaid, credits not a slice, pilot fees not shown',[/data-k="Plan \(monthly\)"/.test(h),/data-k="Plan \(prepaid multi-month\)"/.test(h),/data-k="Pilot initiation fees"/.test(h),/data-k="credits"/i.test(h),/before credits and refunds/.test(h)],[true,true,false,false,true]);
-  ck('  a Recurring / One-off / Pilot toggle, Recurring on, each with its share',[...h.matchAll(/class="bd-wf-pf( on)?">([A-Za-z-]+) <i>([^<]*)<\/i>/g)].map(m=>[m[2],!!m[1],m[3]]),[['Recurring',true,'52%'],['One-off',false,'5%'],['Pilot',false,'43%']]);
-  P.bdWfSetCatG('pil');let hp=R();
+  ck('the pie opens on All (the Charges filter): every category, plan split into monthly and prepaid, credits not a slice',[/data-k="Plan \(monthly\)"/.test(h),/data-k="Plan \(prepaid multi-month\)"/.test(h),/data-k="Pilot initiation fees"/.test(h),/data-k="Clinician reviews"/.test(h),/data-k="credits"/i.test(h),/before credits and refunds/.test(h)],[true,true,true,true,false,true]);
+  ck('  All, then Recurring / One-off / Pilot each with its share, All on',[/onclick="bdWfSetChg\('all'\)"[^>]*class="bd-wf-pf on">All<\/span>/.test(h),[...h.matchAll(/class="bd-wf-pf( on)?">([A-Za-z-]+) <i>([^<]*)<\/i>/g)].map(m=>[m[2],!!m[1],m[3]])],[true,[['Recurring',false,'52%'],['One-off',false,'5%'],['Pilot',false,'43%']]]);
+  ck('  All: the legend is grouped Recurring, One-off, Pilot, each with its total',[...h.matchAll(/<div class="bd-wf-leg-g"><span>([^<]+)<\/span><b>([^<]+)<\/b>/g)].map(m=>[m[1],m[2]]),[['Recurring','$3,000'],['One-off','$300'],['Pilot','$2,500']]);
+  ck('  and the centre is the total of all charges',/data-ctr="\$5,800" data-ctr-l="All charges"/.test(h),true);
+  P.bdWfSetChg('rec');h=R();
+  ck('Recurring: plans and no pilot fees',[/data-k="Plan \(monthly\)"/.test(h),/data-k="Pilot initiation fees"/.test(h)],[true,false]);
+  P.bdWfSetChg('pil');let hp=R();
   ck('  Pilot shows only pilot initiation fees, as one full ring',[/data-k="Pilot initiation fees"/.test(hp),/data-k="Plan \(monthly\)"/.test(hp),/<circle class="bd-bs-sl"[^>]*style="stroke:#7C3AED/.test(hp)],[true,false,true]);
-  P.bdWfSetCatG('one');hp=R();
+  P.bdWfSetChg('one');hp=R();
   ck('  One-off shows reviews (and no pilot fees)',[/data-k="Clinician reviews"/.test(hp),/data-k="Pilot initiation fees"/.test(hp)],[true,false]);
-  P.bdWfSetCatG('nope');ck('  an unknown group is ignored',P._bdWfCatG,'one');P.bdWfSetCatG('rec');
+  P.bdWfSetChg('nope');ck('  an unknown group is ignored',P._bdWfChg,'one');
+  P.bdWfSetCatF('plan_m');P.bdWfSetChg('pil');ck('  switching to a type that hides the picked category clears it',[P._bdWfCatF,P._bdWfSort],['','first']);
+  P.bdWfSetChg('all');P.bdWfSetCatF('review');P.bdWfSetChg('one');ck('  but keeps one inside the type',P._bdWfCatF,'review');P.bdWfReset();P.bdWfSetChg('rec');h=R();
   ck('  Web traffic (first month) folds into Web traffic',P._bdWfCatMix([{cat:'web_traffic',amount:100,multi:0,invoices:1,brands:1},{cat:'web_traffic_one_time',amount:50,multi:0,invoices:1,brands:1}]).rows.map(r=>[r.l,r.amt,r.type]),[['Web traffic',150,'Recurring']]);
   ck('the invoiced card: charges as invoiced, every brand, after credits ($5,800 - $200)',/Invoiced in Oct 26<\/div><div class="bd-wf-kpi-v">\$5,600<\/div>/.test(h)&&/after credits and refunds · 4 brands billed/.test(h),true);
   ck('  with Recurring, One-off, Pilot, Credits and Total lines',[/Recurring<em>plans \(incl\. \$1,000 prepaid\), web traffic, ClinicianAI<\/em><\/span><span class="bd-wf-inv-v">\$3,000<\/span>/.test(h),/One-off<em>[^<]*<\/em><\/span><span class="bd-wf-inv-v">\$300<\/span>/.test(h),/Pilot<em>pilot initiation fees<\/em><\/span><span class="bd-wf-inv-v">\$2,500<\/span>/.test(h),/Credits &amp; refunds<\/span><span class="bd-wf-inv-v">−\$200<\/span>/.test(h),/Total<\/span><span class="bd-wf-inv-v">\$5,600<\/span>/.test(h)],[true,true,true,true,true]);
