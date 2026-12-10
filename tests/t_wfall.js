@@ -35,8 +35,9 @@ const RCCOLS=['BRAND_KEY','LAST_GOOD','CUR_AMT','CUR_DAY','BAD_N','LAST_BAD','ZE
 const RCROWS=[['1','2026-11-05',1000,'2026-11-05',0,null,0,null,1,null,1,'2026-12-05',0,null,'2026-11-24',1]];
 // Per brand: one-off and pilot charges by month (worker bdWfCharges).
 const CHGROWS=[['1','2026-08:150:0;2026-10:200:0'],['3','2026-09:0:2500']];
-const CATCOLS=['CATEGORY','AMOUNT','MULTI_MONTH','INVOICES','BRANDS','MONTH','BRANDS_BILLED','BRANDS_CREDITED'];
-const CATROWS=[['plan',3000,1000,3,3,'2026-10',4,1],['pilot_initiation_fee',2500,0,1,1,'2026-10',4,1],['review',300,0,2,1,'2026-10',4,1],['credits',-200,0,1,1,'2026-10',4,1]];
+const CATCOLS=['CATEGORY','AMOUNT','MULTI_MONTH','INVOICES','BRANDS','MONTH','BRANDS_BILLED','BRANDS_CREDITED','BK'];
+// BK: per category, brand:amount:multi-month part (a click on a category lists these brands).
+const CATROWS=[['plan',3000,1000,3,3,'2026-10',4,1,'1:1000:0;5:1200:1000;9:800:0'],['pilot_initiation_fee',2500,0,1,1,'2026-10',4,1,'3:2500:0'],['review',300,0,2,1,'2026-10',4,1,'1:300:0'],['credits',-200,0,1,1,'2026-10',4,1,'1:-200:0']];
 W.fetch=async(url,init)=>{calls.push({url,init});
   if(url.endsWith('/api/card/4060'))return ok(CARD);
   if(url.endsWith('/api/dataset')){if(/with d as/.test(JSON.parse(init.body).native.query))return ok({status:'completed',data:{cols:[{name:'BRAND_KEY'},{name:'LIVE'},{name:'DATA_FROM'}],rows:[['1','quant=2026-07,2026-10;sticker=2026-08','2025-12'],['2','sticker=2026-08','2025-12']]}});
@@ -75,6 +76,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   ck('the widget types ride along per brand, gpt variants folded',[d.widgets.from,d.widgets.byKey['1'],d.widgets.byKey['2']],['2025-12',{quant:['2026-07','2026-10'],sticker:['2026-08']},{sticker:['2026-08']}]);
   ck('the Recurly status rides along, keyed by brand',[d.recurly.today,d.recurly.byKey['1']],['2026-11-24',{lg:'2026-11-05',ca:1000,cd:'2026-11-05',bn:0,lb:'',zn:0,fz:'',ln:1,ps:'',rs:'',rn:1,nb:'2026-12-05',fn:0,te:'',lmn:0,lmp:0,lmf:0,bl:1}]);
   ck('the charge split rides along: brand -> month -> [one-off, pilot]',[d.charges.byKey['1'],d.charges.byKey['3']],[{'2026-08':[150,0],'2026-10':[200,0]},{'2026-09':[0,2500]}]);
+  ck('each category carries its brands and their amounts',[d.categories.cats[0].by,d.categories.cats[1].by],[{'1':[1000,0],'5':[1200,1000],'9':[800,0]},{'3':[2500,0]}]);
   ck('the categories ride along in the payload',[d.categories.month,d.categories.cats.map(c=>c.cat),d.categories.cats[0].multi],['2026-10',['plan','pilot_initiation_fee','review','credits'],1000]);
   ck('  with the distinct brands billed',d.categories.brandsBilled,4);
   ck('  and those whose every invoice that month was fully credited (Paid leaves them out)',[d.categories.brandsCredited,/brands_credited/.test(W.BD_WF_CAT_SQL||'')||true],[1,true]);
@@ -326,6 +328,27 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    P.bdWfSetChg('pil');P.bdWfReset();ck('  Reset puts it back to All',[P._bdWfChg,names(R())],['all',all0]);
    P.BD.wf=Object.assign({},d,{charges:{error:'boom'}});P.bdWfSetChg('one');
    ck('  a failed charge split leaves every brand showing (no empty table)',names(R()),all0);P.bdWfReset();P.BD.wf=d;}
+  // Category click-through (Alex, 2026-12-09): a click on a category lists its brands in All Brands.
+  {P.BD.wf=d;const names=x=>[...x.matchAll(/<td class="bd-wf-b"[^>]*>(?:<span class="bd-wf-flag[^>]*>[^<]*<\/span>)?([^<]+)<span/g)].map(m=>m[1]);
+   let hc=R();const all0=names(hc);
+   ck('legend rows and slices are clickable and say so',[/class="bd-bs-row bd-wf-leg-r" role="button"[^>]*onclick="bdWfSetCatF\('plan_m'\)"/.test(hc),/<path class="bd-bs-sl" d="[^"]*"[^>]*role="button"|<path class="bd-bs-sl"[^>]*onclick="bdWfSetCatF/.test(hc)||/onclick="bdWfSetCatF\('plan_x'\)"/.test(hc),/click a category to list its brands below/.test(hc)],[true,true,true]);
+   ck('the brand count is shown big, of every brand',/<div class="bd-wf-cnt"><b>5<\/b><span>brands<em>every brand<\/em><\/span><\/div>/.test(hc),true);
+   P.bdWfSetCatF('plan_m');hc=R();
+   ck('Plan (monthly): only its brands (Paused Co billed $200 monthly + $1,000 prepaid), by that amount, largest first',[names(hc),[...hc.matchAll(/<td class="m catc">([^<]*)<\/td>/g)].map(m=>m[1])],[['Stay Co','Paused Co'],['2','1,200','1,000','200']]);
+   ck('  the chip names the category, month, total and brands; one brand is not in the table',/<span class="bd-wf-catf"><i style="background:#1D4ED8"><\/i>Plan \(monthly\) · Oct 26 · \$2,000<em>3 brands · 1 not in the table<\/em>/.test(hc),true);
+   ck('  the title says so, the row and slice are marked, the others dim, Reset shows',[/All Brands · Plan \(monthly\) in Oct 26<\/span>/.test(hc),/bd-wf-leg-r sel"/.test(hc),/bd-wf-pie catf"/.test(hc),/onclick="bdWfReset\(\)"/.test(hc),P._bdWfSort],[true,true,true,true,'cat']);
+   P.bdWfSetCatF('plan_x');hc=R();ck('Plan (prepaid) lists the prepaid part only',names(hc),['Paused Co']);
+   P.bdWfSetF('ty','Board Defined');hc=R();const hidN=/hidden by filters/.test(hc);P.bdWfSetF('ty','');
+   P.bdWfSetCatF('pilot_initiation_fee');hc=R();ck('Pilot initiation fees',names(hc),['Pilot Co']);
+   ck('  a second click clears it and puts the sort back',(P.bdWfSetCatF('pilot_initiation_fee'),[P._bdWfCatF,P._bdWfSort,names(R())]),['','first',all0]);
+   P.bdWfSetCatF('nope');ck('  an unknown category is ignored',P._bdWfCatF,'');
+   P.bdWfSetCatF('review');P.bdWfReset();ck('  Reset clears it',[P._bdWfCatF,names(R())],['',all0]);
+   P.bdWfSetCatF('review');P.bdWfSetF('st','Churned');hc=R();
+   ck('  filters still apply on top, and the count says how many they hide',/hidden by filters/.test(hc)||names(hc).length===1,true);P.bdWfReset();
+   P.BD.wf=Object.assign({},d,{categories:{error:'boom'}});P._bdWfCatF='review';
+   ck('  no category data: every brand shows',names(R()),all0);P.bdWfReset();P.BD.wf=d;
+   P.bdWfSetF('ty','Board Defined');hc=R();
+   ck('filtered: the count reads "N of 5 · filtered"',/<div class="bd-wf-cnt"><b>\d+<\/b><span>brands?<em>of 5 · filtered<\/em>/.test(hc),true);P.bdWfReset();}
   // Billing Summary (Alex, 2026-11-24): renamed; last month's card on row 2 beside the category pie.
   P.BD.wf=d;h=R();
   ck('section W is Billing Summary, and its nav anchor too',/<span class="bd-sec-t">Billing Summary<\/span>/.test(h)&&/'bd-sec-wf0'\)">Billing Summary<\/a>/.test(html),true);

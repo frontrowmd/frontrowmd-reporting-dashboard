@@ -407,6 +407,20 @@ circle.bd-bs-sl{stroke-width:28}
 .bd-wf-leg-g b{font-family:var(--font-h);font-size:15px;color:var(--navy);text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
 .bd-wf-leg-g i{font-style:normal;text-align:right;font-weight:600;text-transform:none;letter-spacing:0}
 .bd-wf-leg .bd-wf-leg-r{grid-template-columns:10px minmax(150px,1fr) minmax(70px,160px) 90px 44px;gap:14px;padding:8px}
+.bd-wf-leg-r[role=button]{cursor:pointer;border-radius:8px;transition:background .12s}
+.bd-wf-leg-r[role=button]:hover{background:rgba(23,44,69,.04)}
+.bd-wf-leg-r.sel{background:rgba(23,44,69,.07);box-shadow:inset 3px 0 0 var(--navy)}
+.bd-wf-leg-r[role=button]:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.bd-wf-pie.catf .bd-bs-sl:not(.sel){opacity:.35}.bd-wf-pie.catf .bd-bs-sl.sel{opacity:1}
+.bd-wf-cnt{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 12px}
+.bd-wf-cnt>b{font-family:var(--font-h);font-size:26px;line-height:1;color:var(--navy);font-variant-numeric:tabular-nums}
+.bd-wf-cnt>span:not(.bd-wf-catf){font-size:13px;font-weight:700;color:var(--navy);margin-left:-8px}
+.bd-wf-cnt em{font-style:normal;font-weight:600;color:var(--grey);margin-left:6px;font-size:12px}
+.bd-wf-catf{display:inline-flex;align-items:center;gap:7px;padding:5px 8px 5px 12px;border-radius:50px;background:rgba(23,44,69,.06);font-size:12px;font-weight:700;color:var(--navy)}
+.bd-wf-catf i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.bd-wf-catf b{cursor:pointer;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:var(--grey)}
+.bd-wf-catf b:hover{background:rgba(23,44,69,.1);color:var(--navy)}
+.bd-wf-t .catc{background:rgba(124,58,237,.06);font-weight:700}
 .bd-wf-leg-e{padding:14px 8px;font-size:12px;color:var(--grey)}
 @media (max-width:1100px){.bd-wf-row2{grid-template-columns:1fr}}
 @media (max-width:700px){.bd-wf-pie-b{grid-template-columns:1fr;justify-items:center}.bd-wf-leg{width:100%}.bd-wf-leg .bd-wf-leg-r{grid-template-columns:10px minmax(0,1fr) 84px 40px}.bd-wf-leg .bd-bs-bar{display:none}}
@@ -1061,6 +1075,30 @@ var _bdWfPil='incl',_bdWfNI='excl',_bdWfMode='pct',_bdWfMetric='ret',_bdWfFrom='
 var _bdWfCatG='rec',_bdWfChg='all';
 var BD_WF_CHG_G=[['rec','Recurring'],['one','One-off'],['pil','Pilot']];
 function bdWfSetCatG(v){if(!BD_WF_CHG_G.some(function(g){return g[0]===v;})||_bdWfCatG===v)return;_bdWfCatG=v;renderBD();}
+// Category click-through (Alex, 2026-12-09): a click on a slice or legend row of
+// Invoiced by category filters the All Brands table to that category's brands in
+// that month (worker categories[].by), adds a column with each brand's amount in
+// it, and sorts by that amount. Click again, or the chip's ✕, to clear.
+var _bdWfCatF='';
+function bdWfSetCatF(k){
+  var nk=_bdWfCatF===k?'':(k||'');
+  if(nk&&!BD_WF_CATS.some(function(c){return c[0]===nk;}))return;
+  _bdWfCatF=nk;_bdWfShow=BD_WF_PAGE;
+  if(nk){_bdWfSort='cat';_bdWfSortDir=-1;}else if(_bdWfSort==='cat'){_bdWfSort='first';_bdWfSortDir=1;}
+  renderBD();
+  if(nk&&typeof document!=='undefined'&&document.getElementById){var el=document.getElementById('bd-sec-wf1');if(el&&el.scrollIntoView)el.scrollIntoView({behavior:'smooth',block:'start'});}
+}
+// The selected category's row from last month's mix (with .by brand -> amount), or null.
+function _bdWfCatSel(wf){
+  if(!_bdWfCatF)return null;var c=wf&&wf.categories;
+  if(!c||c.error||!c.cats||!c.cats.length)return null;
+  var r=_bdWfCatMix(c.cats).rows.filter(function(x){return x.k===_bdWfCatF;})[0];
+  return r?Object.assign({mo:c.month},r):null;
+}
+function _bdWfCatView(list,wf){
+  var sel=_bdWfCatSel(wf);if(!sel)return list;
+  return list.filter(function(b){var v=sel.by[b.k];return v!=null&&Math.abs(v)>=0.005;}).map(function(b){return Object.assign({},b,{_ca:sel.by[b.k]});});
+}
 function bdWfSetChg(v){if(v!=='all'&&!BD_WF_CHG_G.some(function(g){return g[0]===v;}))return;if(_bdWfChg===v)return;_bdWfChg=v;_bdWfShow=BD_WF_PAGE;renderBD();}
 function _bdWfPillF(cur,v,label,fn,tip){
   var on=cur===v;
@@ -1130,7 +1168,7 @@ function bdWfFetch(fresh){
   });
 }
 function bdWfSetF(k,v){if(!(k in _bdWfF)||_bdWfF[k]===v)return;_bdWfF[k]=v;_bdWfShow=BD_WF_PAGE;renderBD();}
-function bdWfReset(){Object.keys(_bdWfF).forEach(function(k){_bdWfF[k]='';});_bdWfW2Tier=[];_bdWfFm={from:'',to:''};_bdWfProd={ever:[],churn:[]};_bdWfPil='incl';_bdWfChg='all';_bdWfFlagF='';_bdWfQ='';_bdWfShow=BD_WF_PAGE;renderBD();}
+function bdWfReset(){Object.keys(_bdWfF).forEach(function(k){_bdWfF[k]='';});_bdWfW2Tier=[];_bdWfFm={from:'',to:''};_bdWfProd={ever:[],churn:[]};_bdWfPil='incl';_bdWfChg='all';_bdWfCatF='';if(_bdWfSort==='cat'){_bdWfSort='first';_bdWfSortDir=1;}_bdWfFlagF='';_bdWfQ='';_bdWfShow=BD_WF_PAGE;renderBD();}
 function bdWfSet(which,v){
   if(which==='pil')_bdWfPil=(v==='excl')?'excl':'incl';
   else if(which==='ni')_bdWfNI=(v==='excl')?'excl':'incl';
@@ -1323,6 +1361,7 @@ function _bdWfSortName(){
   var k=_bdWfSort,arrow=_bdWfSortDir>0?' \u25b2':' \u25bc';
   if(k==='c:brand')return 'Brand'+arrow;
   if(k==='m:cur')return _bdWfLbl((BD.wf&&BD.wf.curM)||'')+' so far'+arrow;
+  if(k==='cat'){var cs=_bdWfCatSel(BD.wf);return (cs?cs.l+' amount':'Category amount')+arrow;}
   if(k.indexOf('m:')===0){var ms=(BD.wf&&BD.wf.months)||[];return _bdWfLbl(ms[+k.slice(2)]||'')+arrow;}
   var col=_bdWfColSpec().filter(function(c){return c.id===k.slice(2);})[0];return (col?col.h:k)+arrow;
 }
@@ -1338,6 +1377,7 @@ function _bdWfSorted(list){
   if(_bdWfSort==='c:brand')sv=function(b){return b.n;};
   else if(_bdWfSort.indexOf('c:')===0){var col=_bdWfColSpec().filter(function(c){return c.id===_bdWfSort.slice(2);})[0];if(col)sv=col.sv;}
   else if(_bdWfSort==='m:cur')sv=function(b){return b.cur==null?null:b.cur;};
+  else if(_bdWfSort==='cat')sv=function(b){return b._ca==null?null:b._ca;};
   else if(_bdWfSort.indexOf('m:')===0){var mi=+_bdWfSort.slice(2);sv=function(b){var v=(b.a||[])[mi];return v==null?null:v;};}
   if(sv){
     var dir=_bdWfSortDir,blank=function(v){return v==null||v==='';};
@@ -1710,16 +1750,17 @@ function bdWfW2Xlsx(){
 function bdWfXlsx(){
   var wf=BD&&BD.wf;if(!wf||!wf.brands)return;
   _bdWfFlagsAll(wf);
-  var list=_bdWfSorted(_bdWfChgView(_bdWfFilter(wf.brands),wf));
+  var _cs=_bdWfCatSel(wf),list=_bdWfSorted(_bdWfCatView(_bdWfChgView(_bdWfFilter(wf.brands),wf),wf));
   var rows=[['Brand key','Brand','Source','Group','Churn status','HubSpot stage','First month','Last invoiced','Churn month (last invoiced)','Months until churn','Invoiced months','Total invoiced',
     'Metabase churn month','Churn source','Metabase months until churn','Ever implemented','Ever paid','Churn type','Segment','A/B test','Web tier at churn','Web tier source',
     'Self-selected traffic','Implied traffic','Implied views 30d','Measured traffic','Measured views 30d','Clinicians\u2019 Choice products','Clinician Reviews products','Product Analysis products','ClinicianAI products',
-    'Products ever live','Products live at churn','Package','Pilot status','Possible abnormalities'].concat(wf.months).concat(wf.curM?[wf.curM+' so far']:[])];
+    'Products ever live','Products live at churn','Package','Pilot status','Possible abnormalities'].concat(_cs?[_cs.l+' '+_cs.mo]:[]).concat(wf.months).concat(wf.curM?[wf.curM+' so far']:[])];
   list.forEach(function(b){var c=_bdWfChurnMonth(b);rows.push([b.k,b.n,b.src,b.grp,b.st,b.stage,b.fm,b.li,c,c?_bdWfDiff(b.fm,c):'',b.mi,_bdWfTotal(b),
     b.hsCh,b.chSrc,b.mu,b.impl?'Yes':'No',b.paid?'Yes':'No',b.ty,b.seg,b.ab,b.wt,b.wts,b.ss,b.it,b.v30,b.mt,b.mv,b.cc,b.rv,b.ca,b.cai,b.pe,b.pc,b.pkg,b.pil,
-    (b._fl||[]).map(function(f){return f.title;}).join('; ')].concat(b.a.map(function(v){return v==null?'':v;})).concat(wf.curM?[b.cur==null?'':b.cur]:[]));});
+    (b._fl||[]).map(function(f){return f.title;}).join('; ')].concat(_cs?[b._ca]:[]).concat(b.a.map(function(v){return v==null?'':v;})).concat(wf.curM?[b.cur==null?'':b.cur]:[]));});
   var _gl=_bdWfChg!=='all'&&wf.charges&&!wf.charges.error?BD_WF_GRP[_bdWfChg]:'';
-  _bdDl(_bdXlsx(_gl?'All Brands - '+_gl:'All Brands',rows),'churn-waterfall'+(_gl?'-'+_gl.toLowerCase().replace(/[^a-z]+/g,'-'):'')+'.xlsx');
+  if(_cs)_gl=(_gl?_gl+' ':'')+_cs.l;
+  _bdDl(_bdXlsx((_gl?'All Brands - '+_gl:'All Brands').slice(0,31),rows),'churn-waterfall'+(_gl?'-'+_gl.toLowerCase().replace(/[^a-z]+/g,'-').replace(/-+$/,''):'')+'.xlsx');
 }
 // The two total rows stick under the header row at its MEASURED height: a
 // hard-coded offset leaves a gap (or an overlap) wherever the font renders a
@@ -1740,17 +1781,20 @@ var BD_WF_CATS=[
   ['pilot_initiation_fee','Pilot initiation fees','#7C3AED','Pilot']];
 var BD_WF_GRP={rec:'Recurring',one:'One-off',pil:'Pilot'};
 function _bdWfCatMix(cats){
-  var m={},credits=0;BD_WF_CATS.forEach(function(c){m[c[0]]={amt:0,inv:0,br:0};});
+  var m={},credits=0;BD_WF_CATS.forEach(function(c){m[c[0]]={amt:0,inv:0,br:0,by:{}};});
   (cats||[]).forEach(function(c){
     if(c.cat==='credits'){credits+=c.amount;return;}
-    var put=function(k,v,part){var o=m[k];o.amt+=v;if(part)o.part=(o.part||0)+c.invoices;else{o.inv+=c.invoices;o.br+=c.brands;}};
+    // Each brand's amount (worker c.by: key -> [amount, multi-month part]); pk picks the part.
+    var put=function(k,v,part,pk){var o=m[k];o.amt+=v;if(part)o.part=(o.part||0)+c.invoices;else{o.inv+=c.invoices;o.br+=c.brands;}
+      var by=c.by||{};Object.keys(by).forEach(function(b){var x=by[b],y=pk==='m'?x[0]-x[1]:pk==='x'?x[1]:x[0];
+        if(Math.abs(y)>=0.005)o.by[b]=Math.round(((o.by[b]||0)+y)*100)/100;});};
     // A plan invoice can hold both kinds of line, so the split rows share one count.
-    if(c.cat==='plan'||c.cat==='plan_one_time'){if(c.amount-c.multi)put('plan_m',c.amount-c.multi,true);if(c.multi)put('plan_x',c.multi,true);}
+    if(c.cat==='plan'||c.cat==='plan_one_time'){if(c.amount-c.multi)put('plan_m',c.amount-c.multi,true,'m');if(c.multi)put('plan_x',c.multi,true,'x');}
     else if(c.cat==='clinician_ai'||c.cat==='clinician_ai_setup_fee')put('clinician_ai',c.amount);
     else if(c.cat==='web_traffic'||c.cat==='web_traffic_one_time')put('web_traffic',c.amount);
     else if(m[c.cat])put(c.cat,c.amount);else put('other',c.amount);
   });
-  var rows=BD_WF_CATS.map(function(c){var o=m[c[0]];return {k:c[0],l:c[1],col:c[2],type:c[3],amt:Math.round(o.amt*100)/100,inv:o.inv,br:o.br,part:o.part||0};}).filter(function(r){return r.amt>=0.5;});
+  var rows=BD_WF_CATS.map(function(c){var o=m[c[0]];return {k:c[0],l:c[1],col:c[2],type:c[3],amt:Math.round(o.amt*100)/100,inv:o.inv,br:o.br,part:o.part||0,by:o.by,nb:Object.keys(o.by).length};}).filter(function(r){return r.amt>=0.5;});
   // Each group's categories by size.
   rows.sort(function(a,b){return b.amt-a.amt;});
   var tot=rows.reduce(function(t,r){return t+r.amt;},0);
@@ -1793,22 +1837,24 @@ function _bdWfCatPie(mix,c){
   var pt=function(rad,a){return (cx+rad*Math.cos(a)).toFixed(2)+','+(cy+rad*Math.sin(a)).toFixed(2);};
   var pc=function(v,of){if(!of)return '';var p=v/of*100;return (p<1&&p>0?p.toFixed(1):Math.round(p))+'%';};
   var cnt=function(x){return x.part?'within '+x.part.toLocaleString()+' plan invoices':x.inv.toLocaleString()+' invoice'+(x.inv===1?'':'s')+' · '+x.br.toLocaleString()+' brand'+(x.br===1?'':'s');};
-  var ev=function(x){return ' data-k="'+_bdEsc(x.l)+'" data-tip="'+_bdEsc('<div style="font-weight:700;margin-bottom:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+x.col+';margin-right:6px"></span>'+x.l+'</div><div>'+f$(x.amt)+' · '+pc(x.amt,gt)+' of '+gl+' · '+pc(x.amt,all)+' of all charges</div><div style="opacity:.8">'+cnt(x)+'</div>')+'" onmouseenter="bdBsHover(this,event)" onmousemove="bdBsHover(this,event)" onmouseleave="bdBsOut(this)"';};
+  var hasBy=rows.some(function(x){return x.nb;});
+  var clk=function(x){return hasBy?' role="button" tabindex="0" aria-pressed="'+(_bdWfCatF===x.k)+'" onclick="bdWfSetCatF(\''+x.k+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();bdWfSetCatF(\''+x.k+'\')}"':'';};
+  var ev=function(x){return clk(x)+' data-k="'+_bdEsc(x.l)+'" data-tip="'+_bdEsc('<div style="font-weight:700;margin-bottom:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+x.col+';margin-right:6px"></span>'+x.l+'</div><div>'+f$(x.amt)+' · '+pc(x.amt,gt)+' of '+gl+' · '+pc(x.amt,all)+' of all charges</div><div style="opacity:.8">'+cnt(x)+'</div>'+(hasBy?'<div style="margin-top:4px;font-weight:600">'+(_bdWfCatF===x.k?'Click to clear the All Brands filter':'Click to list these brands in All Brands')+'</div>':''))+'" onmouseenter="bdBsHover(this,event)" onmousemove="bdBsHover(this,event)" onmouseleave="bdBsOut(this)"';};
   rows.forEach(function(x){
     var span=gt?x.amt/gt*2*Math.PI:0,full=x.amt>=gt-0.01,g=full?0:Math.min(GAP,span/4),s0=a0+g/2,s1=a0+span-g/2,big=(s1-s0)>Math.PI?1:0;
-    paths+=full?'<circle class="bd-bs-sl" cx="'+cx+'" cy="'+cy+'" r="'+((R+r)/2)+'" fill="none" style="stroke:'+x.col+';stroke-width:'+(R-r)+'px"'+ev(x)+'/>'
-      :'<path class="bd-bs-sl" d="M'+pt(R,s0)+' A'+R+','+R+' 0 '+big+' 1 '+pt(R,s1)+' L'+pt(r,s1)+' A'+r+','+r+' 0 '+big+' 0 '+pt(r,s0)+' Z" fill="'+x.col+'"'+ev(x)+'/>';
+    paths+=full?'<circle class="bd-bs-sl'+(_bdWfCatF===x.k?' sel':'')+'" cx="'+cx+'" cy="'+cy+'" r="'+((R+r)/2)+'" fill="none" style="stroke:'+x.col+';stroke-width:'+(R-r)+'px"'+ev(x)+'/>'
+      :'<path class="bd-bs-sl'+(_bdWfCatF===x.k?' sel':'')+'" d="M'+pt(R,s0)+' A'+R+','+R+' 0 '+big+' 1 '+pt(R,s1)+' L'+pt(r,s1)+' A'+r+','+r+' 0 '+big+' 0 '+pt(r,s0)+' Z" fill="'+x.col+'"'+ev(x)+'/>';
     a0+=span;});
   if(!rows.length)paths='<circle cx="100" cy="100" r="'+((R+r)/2)+'" fill="none" stroke="rgba(23,44,69,.08)" stroke-width="'+(R-r)+'"/>';
-  var leg=rows.map(function(x){return '<div class="bd-bs-row bd-wf-leg-r"'+ev(x)+'><span class="bd-bs-dot" style="background:'+x.col+'"></span>'
+  var leg=rows.map(function(x){return '<div class="bd-bs-row bd-wf-leg-r'+(_bdWfCatF===x.k?' sel':'')+'"'+ev(x)+'><span class="bd-bs-dot" style="background:'+x.col+'"></span>'
       +'<div class="bd-bs-nm">'+x.l+'<div class="bd-bs-det">'+cnt(x)+'</div></div>'
       +'<div class="bd-bs-bar"><span style="width:'+(gt?(x.amt/gt*100).toFixed(1):0)+'%;background:'+x.col+'"></span></div>'
       +'<div class="bd-bs-n">'+f$(x.amt)+'</div><div class="bd-bs-p">'+pc(x.amt,gt)+'</div></div>';}).join('');
   var tog=BD_WF_CHG_G.map(function(g){var v=g[0]==='one'?mix.oneOff:g[0]==='pil'?mix.pil:mix.rec;
     return _bdWfPillF(gk,g[0],g[1]+' <i>'+pc(v,all)+'</i>','bdWfSetCatG',g[1]+': '+f$(v)+' of '+f$(all)+' charged in '+_bdWfLbl(c.month));}).join('');
   var ctr=f$(gt),ctrL=gl+' · '+pc(gt,all)+' of charges';
-  return '<div class="bd-bs bd-wf-pie" data-ctr="'+_bdEsc(ctr)+'" data-ctr-l="'+_bdEsc(ctrL)+'">'
-    +'<div class="bd-wf-pie-h"><div><div class="bd-bs-t">Invoiced by category</div><div class="bd-bs-s">'+_bdWfLbl(c.month)+' Recurly charges, before credits and refunds · hover a slice</div></div>'
+  return '<div class="bd-bs bd-wf-pie'+(_bdWfCatF?' catf':'')+'" data-ctr="'+_bdEsc(ctr)+'" data-ctr-l="'+_bdEsc(ctrL)+'">'
+    +'<div class="bd-wf-pie-h"><div><div class="bd-bs-t">Invoiced by category</div><div class="bd-bs-s">'+_bdWfLbl(c.month)+' Recurly charges, before credits and refunds · '+(hasBy?'click a category to list its brands below':'hover a slice')+'</div></div>'
     +'<div class="bd-wf-pt" role="radiogroup" aria-label="Charge type">'+tog+'</div></div>'
     +'<div class="bd-wf-pie-b"><div class="bd-bs-donut"><svg viewBox="0 0 200 200" role="img" aria-label="'+_bdEsc(gl)+' charges by category">'+paths+'</svg>'
     +'<div class="bd-bs-ctr"><div class="bd-bs-cn">'+_bdEsc(ctr)+'</div><div class="bd-bs-cl">'+_bdEsc(ctrL)+'</div></div></div>'
@@ -2090,7 +2136,7 @@ function _bdWfRender(){
       +'<div class="bd-wf-ms-n">'+(w==='ever'?'From the card\u2019s product counts (a widget seen by 10+ people in a day, or marked live). ':'From daily widget views (10+ people in a day). ')+'Widget data starts '+_bdWfLbl((wg&&wg.from)||'2025-12')+'; brands churned before then drop out while a product is ticked.</div></div></details>';
   });
   bar+=row(BD_WF_FROWS[2]);
-  var anyF=Object.keys(_bdWfF).some(function(k){return !!_bdWfF[k];})||_bdWfW2Tier.length||!!_bdWfFm.from||!!_bdWfFm.to||_bdWfProd.ever.length||_bdWfProd.churn.length||_bdWfPil!=='incl'||_bdWfChg!=='all'||!!_bdWfQ||!!_bdWfFlagF;
+  var anyF=Object.keys(_bdWfF).some(function(k){return !!_bdWfF[k];})||_bdWfW2Tier.length||!!_bdWfFm.from||!!_bdWfFm.to||_bdWfProd.ever.length||_bdWfProd.churn.length||_bdWfPil!=='incl'||_bdWfChg!=='all'||!!_bdWfCatF||!!_bdWfQ||!!_bdWfFlagF;
   bar+=_bdWfSeg('Pilots',_bdWfPill(_bdWfPil,'incl','Included','pil','Pilot brands count from their Pilot Initiation Fee invoice')
     +_bdWfPill(_bdWfPil,'excl','Excluded','pil','Leave out pilot brands with no plan bill yet (Metabase’s Hide Pilot Initiation Fee)'));
   var _chgOk=wf.charges&&!wf.charges.error&&wf.charges.byKey;
@@ -2119,21 +2165,31 @@ function _bdWfRender(){
   bar+='</div></div>';
   h+=bar+'</section>';
   // ── W1: every brand, month by month ──
-  var sorted=_bdWfSorted(_bdWfChgView(list,wf)),shown=sorted.slice(0,_bdWfShow);
+  var _cs=_bdWfCatSel(wf),_chgList=_bdWfChgView(list,wf);
+  var sorted=_bdWfSorted(_bdWfCatView(_chgList,wf)),shown=sorted.slice(0,_bdWfShow);
   var _chgL=_bdWfChg!=='all'&&wf.charges&&!wf.charges.error?BD_WF_GRP[_bdWfChg]:'';
-  h+=head('W1','bd-sec-wf1','All Brands'+(_chgL?' · '+_chgL+' charges':''),(_chgL
+  h+=head('W1','bd-sec-wf1','All Brands'+(_chgL?' · '+_chgL+' charges':'')+(_cs?' · '+_bdEsc(_cs.l)+' in '+_bdWfLbl(_cs.mo):''),(_cs?'Brands charged for '+_bdEsc(_cs.l)+' in '+_bdWfLbl(_cs.mo)+' (Recurly, as invoiced, before credits), with that amount in the tinted column. ':'')+(_chgL
     ?{Recurring:'Recurring charges per brand and month: the amount invoiced less one-off charges and pilot initiation fees, so bill.com, prepaid months spread over their term and credits stay here. ',
       'One-off':'One-off charges per brand and month (clinician reviews, analyses, other), from Recurly as invoiced, fully credited lines left out. ',
       Pilot:'Pilot initiation fees per brand and month, from Recurly as invoiced, fully credited lines left out. '}[_chgL]+'Brands with none are hidden; Charges: All shows every charge. '
     :'One row per brand, the amount invoiced each month (Recurly + bill.com, after credits and refunds; a multi-month plan spread over the months it covers). ')
     +'Blank before the first invoice and after the churn month; the churn month (the last month invoiced) is outlined in red.');
-  h+='<div class="tile" style="padding:14px 16px 12px"><div class="bd-wf-bar" style="margin:0 0 10px">'
+  // The brand count, prominent (Alex, 2026-12-09): shown of every brand on the tab, and
+  // with a category picked, of that category's brands (the rest named: filters / not in the table).
+  var _allN=all.length,_filt=sorted.length!==_allN;
+  var cntH='<div class="bd-wf-cnt"><b>'+sorted.length.toLocaleString()+'</b><span>brand'+(sorted.length===1?'':'s')
+    +(_filt&&!_cs?'<em>of '+_allN.toLocaleString()+' · filtered</em>':_filt?'':'<em>every brand</em>')+'</span>';
+  if(_cs){var inT=all.filter(function(b){return _cs.by[b.k]!=null;}).length,hid=inT-sorted.length,out=_cs.nb-inT;
+    cntH+='<span class="bd-wf-catf"><i style="background:'+_cs.col+'"></i>'+_bdEsc(_cs.l)+' · '+_bdWfLbl(_cs.mo)+' · '+f$(_cs.amt)+'<em>'+_cs.nb.toLocaleString()+' brands'
+      +(hid>0?' · '+hid.toLocaleString()+' hidden by filters':'')+(out>0?' · '+out.toLocaleString()+' not in the table':'')+'</em>'
+      +'<b role="button" tabindex="0" title="Clear the category filter" onclick="bdWfSetCatF(\'\')" onkeydown="if(event.key===\'Enter\'){bdWfSetCatF(\'\')}">\u2715</b></span>';}
+  cntH+='</div>';
+  h+='<div class="tile" style="padding:14px 16px 12px">'+cntH+'<div class="bd-wf-bar" style="margin:0 0 10px">'
     +'<input id="bd-wf-q" type="search" placeholder="Search brand, key or group" value="'+_bdEsc(_bdWfQ)+'" oninput="bdWfSearch(this)">'
-    +'<label>Sort<select onchange="bdWfSet(\'sort\',this.value)">'+(/^(c|m):/.test(_bdWfSort)?'<option selected>'+_bdEsc(_bdWfSortName())+'</option>':'')+[['first','First invoice'],['name','Brand name'],['churn','Churn month (newest)'],['last','Last invoiced (newest)'],['total','Total invoiced'],['flags','Abnormalities first']]
+    +'<label>Sort<select onchange="bdWfSet(\'sort\',this.value)">'+(/^(c|m):|^cat$/.test(_bdWfSort)?'<option selected>'+_bdEsc(_bdWfSortName())+'</option>':'')+[['first','First invoice'],['name','Brand name'],['churn','Churn month (newest)'],['last','Last invoiced (newest)'],['total','Total invoiced'],['flags','Abnormalities first']]
       .map(function(o){return '<option value="'+o[0]+'"'+(_bdWfSort===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></label>'
     +'<button class="bd-wf-btn" onclick="bdWfSet(\'cols\',\''+(_bdWfCols==='all'?'default':'all')+'\')">'+(_bdWfCols==='all'?'\u2212 Hide the extra columns':'+ Show '+(_bdWfColSpec().length-7)+' more columns')+'</button>'
     +'<span style="font-size:11px;color:var(--grey)">Click a column header to sort</span>'
-    +'<span style="font-size:11px;color:var(--grey)">'+sorted.length.toLocaleString()+' brand'+(sorted.length===1?'':'s')+'</span>'
     +'<button class="bd-wf-btn" style="margin-left:auto" onclick="bdWfXlsx()">Download Excel</button></div>';
   var tot=months.map(function(){return 0;}),cntM=months.map(function(){return 0;});
   sorted.forEach(function(b){b.a.forEach(function(v,i){if(v!=null){tot[i]+=v;if(v>=0.01)cntM[i]++;}});});
@@ -2146,13 +2202,15 @@ function _bdWfRender(){
   var COLS=SPEC.filter(function(c){return c.def;}).concat([{tog:1}]).concat(open?EXT:[]);
   var arrow=function(k){return _bdWfSort===k?'<span class="bd-wf-arr">'+(_bdWfSortDir>0?'▲':'▼')+'</span>':'';};
   var th=function(k,label,cls,tip){return '<th class="bd-wf-s'+(cls?' '+cls:'')+(_bdWfSort===k?' on':'')+'"'+(tip?' title="'+_bdEsc(tip)+'"':'')+' onclick="bdWfSortBy(\''+k+'\')">'+label+arrow(k)+'</th>';};
+  var catTot=0;if(_cs)sorted.forEach(function(b){catTot+=b._ca||0;});
   var t='<div class="bd-wf-scroll"><table class="bd-wf-t" onmousemove="bdWfTip(event)" onmouseleave="bdWfTipOff()"><thead><tr>'+th('c:brand','Brand','bd-wf-b')
+    +(_cs?th('cat',_bdEsc(_cs.l)+'<br>'+_bdWfLbl(_cs.mo),'m catc','Each brand\u2019s '+_cs.l+' charges invoiced in '+_bdWfLbl(_cs.mo)+', from Recurly, before credits'):'')
     +COLS.map(function(col){
       if(col.tog)return '<th class="bd-wf-tg" onclick="bdWfSet(\'cols\',\''+(open?'default':'all')+'\')" title="'+(open?'Hide':'Show')+' the other '+EXT.length+' columns of the Metabase question">'+(open?'−':'+ '+EXT.length+' more')+'</th>';
       return th('c:'+col.id,col.h,(col.m?'m':'')+(col.def?'':' bd-wf-x'),col.t);}).join('')
     +months.map(function(m,i){return th('m:'+i,_bdWfLbl(m),'m');}).join('')+(curM?th('m:cur',_bdWfLbl(curM)+' so far','m cur',curTip):'')+'</tr>'
-    +'<tr class="tot"><td class="bd-wf-b">Brands invoiced</td><td colspan="'+COLS.length+'"></td>'+cntM.map(function(c){return '<td class="m">'+(c?c.toLocaleString():'')+'</td>';}).join('')+(curM?'<td class="m cur">'+(curN?curN.toLocaleString():'')+'</td>':'')+'</tr>'
-    +'<tr class="tot"><td class="bd-wf-b">Invoiced ($)</td><td colspan="'+COLS.length+'" style="text-align:right">'+f$(tot.reduce(function(a,b){return a+b;},0))+'</td>'+tot.map(function(v){return '<td class="m">'+(Math.abs(v)>=0.5?_bdWfAmt(v):'')+'</td>';}).join('')+(curM?'<td class="m cur">'+(Math.abs(curT)>=0.5?_bdWfAmt(curT):'')+'</td>':'')+'</tr></thead><tbody>';
+    +'<tr class="tot"><td class="bd-wf-b">Brands invoiced</td>'+(_cs?'<td class="m catc">'+sorted.length.toLocaleString()+'</td>':'')+'<td colspan="'+COLS.length+'"></td>'+cntM.map(function(c){return '<td class="m">'+(c?c.toLocaleString():'')+'</td>';}).join('')+(curM?'<td class="m cur">'+(curN?curN.toLocaleString():'')+'</td>':'')+'</tr>'
+    +'<tr class="tot"><td class="bd-wf-b">Invoiced ($)</td>'+(_cs?'<td class="m catc">'+_bdWfAmt(catTot)+'</td>':'')+'<td colspan="'+COLS.length+'" style="text-align:right">'+f$(tot.reduce(function(a,b){return a+b;},0))+'</td>'+tot.map(function(v){return '<td class="m">'+(Math.abs(v)>=0.5?_bdWfAmt(v):'')+'</td>';}).join('')+(curM?'<td class="m cur">'+(Math.abs(curT)>=0.5?_bdWfAmt(curT):'')+'</td>':'')+'</tr></thead><tbody>';
   shown.forEach(function(b){
     var c=_bdWfChurnMonth(b);
     var fl=b._fl||[],flCells={};
@@ -2163,6 +2221,7 @@ function _bdWfRender(){
     t+='<tr'+(fl.length?' class="fl-'+fl[0].sev+'"':'')+ti+'><td class="bd-wf-b"'+(fl.length?'':' title="'+_bdEsc(_bdWfBrandTip(b))+'"')+'>'
       +(fl.length?'<span class="bd-wf-flag '+fl[0].sev+'">\u26a0'+(fl.length>1?' '+fl.length:'')+'</span>':'')
       +_bdEsc(b.n||('Brand '+b.k))+(b.x==='new'?'<span class="bd-wf-new">New this month</span>':b.x==='credited'?'<span class="bd-wf-new cr">Credited only</span>':b.x==='other'?'<span class="bd-wf-new cr">Not in Metabase</span>':'')+'<span class="bd-wf-k">'+_bdEsc(b.k)+(b.grp?' \u00b7 '+_bdEsc(b.grp):'')+_bdWfDealLink(b)+'</span></td>'
+      +(_cs?'<td class="m catc">'+_bdWfAmt(b._ca)+'</td>':'')
       +COLS.map(function(col){if(col.tog)return '<td class="bd-wf-tg"></td>';var cl=(col.m?'m':'')+(col.def?'':' bd-wf-x');return '<td'+(cl?' class="'+cl.trim()+'"':'')+'>'+col.f(b,c)+'</td>';}).join('');
     months.forEach(function(m,i){
       var v=b.a[i],cls='m';

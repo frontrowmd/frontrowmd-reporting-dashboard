@@ -259,7 +259,7 @@ ck('over the daily limit: 429 with a reason',[lim.status,(await lim.json()).code
   const envW={CONTENT_STORE:{get:async(k,ty)=>kvW[k]==null?null:(ty==='json'?JSON.parse(kvW[k]):kvW[k])}};
   ck('waterfall not cached: says to open the Billing tab',(await W.chatToolChurnWaterfall(envW,{view:'summary'})).notCached,true);
   const months=['2026-07','2026-08','2026-09','2026-10'];
-  kvW['bd_waterfall_v9']=JSON.stringify({t:Date.now(),data:{months,meta:{asOf:'2026-11-27T00:00:00Z'},brands:[
+  kvW['bd_waterfall_v10']=JSON.stringify({t:Date.now(),data:{months,meta:{asOf:'2026-11-27T00:00:00Z'},brands:[
     {k:'a',n:'Alpha',st:'Active',fm:'2026-07',li:'2026-10',impl:true,pil:'No pilot',a:[100,100,100,100]},
     {k:'b',n:'Beta',st:'Churned',fm:'2026-07',li:'2026-08',impl:true,ty:'Budget',a:[50,50,null,null]},
     {k:'c',n:'Gamma',st:'Paused',fm:'2026-08',li:'2026-09',impl:true,pil:'Pilot (converted)',a:[null,80,80,null]},
@@ -282,9 +282,9 @@ ck('over the daily limit: 429 with a reason',[lim.status,(await lim.json()).code
   ck('  the all-cohorts row is blank below 30 brands, as on the page',rt.allCohorts.every(x=>x===null),true);
   const ex=await W.chatToolChurnWaterfall(envW,{view:'summary',pilots:'excl',from_month:'2026-07'});
   ck('pilots excl drops unconverted pilots only',ex.brands,5);
-  ck('the cached payload is never mutated',JSON.parse(kvW['bd_waterfall_v9']).data.brands.length,5);
+  ck('the cached payload is never mutated',JSON.parse(kvW['bd_waterfall_v10']).data.brands.length,5);
   // Churned = Churn Status exactly "Churned", dated by the record's Churn Month.
-  kvW['bd_waterfall_v9']=JSON.stringify({t:Date.now(),data:{months,meta:{},brands:[
+  kvW['bd_waterfall_v10']=JSON.stringify({t:Date.now(),data:{months,meta:{},brands:[
     {k:'d1',n:'Doveras',st:'Churned',fm:'2024-06',li:'2024-12',hsCh:'2026-09',chSrc:'HubSpot deal',impl:true,a:[null,null,null,null]},
     {k:'d2',n:'Lastbill',st:'Churned',fm:'2026-07',li:'2026-08',hsCh:'',impl:true,a:[10,10,null,null]},
     {k:'d3',n:'Pausy',st:'Paused',fm:'2026-07',li:'2026-09',hsCh:'2026-10',impl:true,a:[10,10,10,null]}],

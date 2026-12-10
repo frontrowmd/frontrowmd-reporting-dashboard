@@ -3885,7 +3885,7 @@ pivot (sum(invoiced) for month in (
   order by ym
 ))
 order by first_month, brand_name`;
-const BD_WF_KV = 'bd_waterfall_v9';   // v9: recurly bl + charges split; v8: card 4060 (dbt tables); v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan; v6: recurly last-month paid (lmn/lmp); v7: categories.brandsCredited
+const BD_WF_KV = 'bd_waterfall_v10';   // v10: categories[].by (brands per category); v9: recurly bl + charges split; v8: card 4060 (dbt tables); v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan; v6: recurly last-month paid (lmn/lmp); v7: categories.brandsCredited
 const BD_WF_TTL_SEC = 1800;
 // The card's month columns are named "'2024-01'" (quotes included) by its PIVOT.
 const BD_WF_MONTH_RE = /^'?(\d{4}-\d{2})'?$/;
@@ -4022,7 +4022,17 @@ with base as (
   where i.state <> 'voided' and i.number <> '5291'
     and date_trunc('month', i.created_at) = dateadd(month, -1, date_trunc('month', current_date))
     and ab.brand_key not in (${BD_WF_TEST_KEYS.map(k => "'" + k + "'").join(', ')})
-)
+),
+-- Per category, every brand and its amount (and multi-month part), packed
+-- "key:amount:multi;..." so a click on a category filters All Brands to them
+-- (Alex, 2026-12-09).
+cb as (
+  select iff(type = 'credit', 'credits', category) as category, brand_key,
+    round(sum(amount), 2) a, round(sum(iff(months >= 2, amount, 0)), 2) mm
+  from base where type = 'credit' or line_type = 'charge' group by 1, 2
+),
+cbl as (select category, listagg(brand_key || ':' || a || ':' || mm, ';') within group (order by brand_key) as bk from cb group by 1),
+agg as (
 select iff(type = 'credit', 'credits', category) as category,
   round(sum(amount), 2) as amount,
   round(sum(iff(months >= 2, amount, 0)), 2) as multi_month,
@@ -4037,11 +4047,17 @@ select iff(type = 'credit', 'credits', category) as category,
 from base
 where type = 'credit' or line_type = 'charge'
 group by 1
-order by 2 desc`;
+)
+select agg.*, cbl.bk from agg left join cbl on cbl.category is not distinct from agg.category
+order by agg.amount desc`;
 async function bdWfCategories(env) {
   const rows = await mbQuery(env, BD_WF_CAT_SQL);
   const n = (v) => Math.round((Number(v) || 0) * 100) / 100;
-  return { month: rows.length ? String(rows[0].MONTH || '') : '', brandsBilled: rows.length ? Number(rows[0].BRANDS_BILLED) || 0 : 0, brandsCredited: rows.length ? Number(rows[0].BRANDS_CREDITED) || 0 : 0, cats: rows.map(r => ({ cat: String(r.CATEGORY || 'other'), amount: n(r.AMOUNT), multi: n(r.MULTI_MONTH), invoices: Number(r.INVOICES) || 0, brands: Number(r.BRANDS) || 0 })) };
+  return { month: rows.length ? String(rows[0].MONTH || '') : '', brandsBilled: rows.length ? Number(rows[0].BRANDS_BILLED) || 0 : 0, brandsCredited: rows.length ? Number(rows[0].BRANDS_CREDITED) || 0 : 0, cats: rows.map(r => {
+    const by = {};
+    String(r.BK || '').split(';').forEach(p => { const x = p.split(':'); if (x.length === 3 && x[0]) by[x[0]] = [n(x[1]), n(x[2])]; });
+    return { cat: String(r.CATEGORY || 'other'), amount: n(r.AMOUNT), multi: n(r.MULTI_MONTH), invoices: Number(r.INVOICES) || 0, brands: Number(r.BRANDS) || 0, by };
+  }) };
 }
 // Billing tab, "Active but not invoiced" (Alex, 2026-11-24): the card's
 // complete months net credits off and stop at last month, so a brand invoiced
@@ -4258,7 +4274,7 @@ async function bdWfCurrent(env) {
 // page shows this copy with a note instead of an error. Older cache keys are
 // read too, so the first failure after a key bump still has something to show.
 const BD_WF_LAST = 'bd_waterfall_last';
-const BD_WF_OLD_KEYS = ['bd_waterfall_v8', 'bd_waterfall_v7', 'bd_waterfall_v6', 'bd_waterfall_v5', 'bd_waterfall_v4', 'bd_waterfall_v3', 'bd_waterfall_v2', 'bd_waterfall_v1'];
+const BD_WF_OLD_KEYS = ['bd_waterfall_v9', 'bd_waterfall_v8', 'bd_waterfall_v7', 'bd_waterfall_v6', 'bd_waterfall_v5', 'bd_waterfall_v4', 'bd_waterfall_v3', 'bd_waterfall_v2', 'bd_waterfall_v1'];
 async function bdWfLastGood(env) {
   if (!env.CONTENT_STORE) return null;
   for (const k of [BD_WF_LAST, BD_WF_KV].concat(BD_WF_OLD_KEYS)) {
