@@ -291,6 +291,13 @@ ck('over the daily limit: 429 with a reason',[lim.status,(await lim.json()).code
    ck('  one whose only bills since the fee are pilot fees reads not converted and drops out',(await W.chatToolChurnWaterfall(envW,{view:'summary',pilots:'excl',from_month:'2026-07'})).brands,4);
    base.data.charges={error:'boom'};kvW['bd_waterfall_v10']=JSON.stringify(base);
    ck('  no charge split: the card label stands',(await W.chatToolChurnWaterfall(envW,{view:'summary',pilots:'excl',from_month:'2026-07'})).brands,5);}
+   // Pilots = the app's running pilots, as the page's Pilot card (2026-12-10).
+   kvW['chat_wfpil_v1']=JSON.stringify({t:Date.now(),m:{c:'live',a:'wait'}});
+   const ap=await W.chatToolChurnWaterfall(envW,{view:'summary',from_month:'2026-07'});
+   ck('  pilots from the app book: live + waiting to start',[ap.pilotBrands,ap.pilotLive,ap.pilotWaitingToStart,/App pilot status/.test(ap.pilotRule)],[2,1,1,true]);
+   const ax=await W.chatToolChurnWaterfall(envW,{view:'summary',pilots:'excl',from_month:'2026-07'});
+   ck('  pilots excl drops the app pilots too (as the page)',[ax.brands,ax.pilotBrands],[3,0]);
+   delete kvW['chat_wfpil_v1'];
   // Churned = Churn Status exactly "Churned", dated by the record's Churn Month.
   kvW['bd_waterfall_v10']=JSON.stringify({t:Date.now(),data:{months,meta:{},brands:[
     {k:'d1',n:'Doveras',st:'Churned',fm:'2024-06',li:'2024-12',hsCh:'2026-09',chSrc:'HubSpot deal',impl:true,a:[null,null,null,null]},

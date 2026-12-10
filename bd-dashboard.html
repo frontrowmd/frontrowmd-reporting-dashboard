@@ -370,7 +370,7 @@ circle.bd-bs-sl{stroke-width:28}
 .stbl.stbl-matrix thead tr th:first-child{position:static;top:auto;left:auto;z-index:auto;box-shadow:none}
 .stbl.stbl-matrix tbody td:first-child{position:static;left:auto;z-index:auto;box-shadow:none}
 /* Churn Waterfall tab (Metabase card 3565) */
-.bd-wf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:0 0 12px}
+.bd-wf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:0 0 12px}
 .bd-wf-kpi{position:relative;background:linear-gradient(160deg,#172C45 0%,#0E1E31 100%);border-radius:12px;padding:14px 16px 13px 18px;box-shadow:0 4px 14px rgba(2,15,24,.16);overflow:hidden}
 .bd-wf-kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--acc,#72A4BF)}
 .bd-wf-kpi-l{font-size:10px;font-weight:700;color:rgba(255,255,255,.62);text-transform:uppercase;letter-spacing:.06em}
@@ -378,7 +378,7 @@ circle.bd-bs-sl{stroke-width:28}
 .bd-wf-kpis>.bd-wf-kpi{display:flex;flex-direction:column;padding:0}.bd-wf-kpi-b{padding:14px 16px 12px 18px;flex:1}
 .bd-wf-kpi-c{font-size:11px;color:rgba(255,255,255,.82);margin-top:4px;line-height:1.4}.bd-wf-kpi-c b{color:#fff;font-weight:700}
 .bd-wf-kpi-f{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05)}
-.bd-wf-kpi-f span{padding:8px 6px 8px 18px;font-family:var(--font-h);font-size:13px;font-weight:700;color:#fff;white-space:nowrap}
+.bd-wf-kpi-f span{padding:8px 6px 8px 18px;font-family:var(--font-h);font-size:12px;font-weight:700;color:#fff;white-space:nowrap}
 .bd-wf-kpi-f span+span{padding-left:10px;border-left:1px solid rgba(255,255,255,.08)}
 .bd-wf-kpi-f i{display:block;font-style:normal;font-family:var(--font-b);font-size:9px;font-weight:700;letter-spacing:.06em;color:rgba(255,255,255,.55);margin-bottom:1px}
 .bd-wf-kpi.glow{animation:bdWfGlow 2.4s ease-in-out infinite;box-shadow:0 0 0 1.5px rgba(34,197,94,.65),0 0 14px rgba(34,197,94,.35),0 4px 14px rgba(2,15,24,.16)}
@@ -528,6 +528,13 @@ circle.bd-bs-sl{stroke-width:28}
 .bd-wf-ms-o span{margin-left:auto;font-size:11px;color:var(--grey);font-variant-numeric:tabular-nums}
 .bd-wf-ms-n{font-size:10px;color:var(--grey);margin-top:6px;font-style:italic}
 .bd-wf-frows{display:flex;flex-direction:column;gap:8px}.bd-wf-frows>.bd-wf-bar{margin:0;padding-bottom:8px;border-bottom:1px solid var(--border)}.bd-wf-frows>.bd-wf-bar:last-child{border-bottom:0;padding-bottom:0}
+.bd-wf-grp{padding-bottom:8px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px}
+.bd-wf-grp>.bd-wf-bar{margin:0}
+.bd-wf-gh{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--navy);display:flex;gap:8px;align-items:baseline}
+.bd-wf-gh em{font-style:normal;text-transform:none;letter-spacing:0;font-weight:500;color:var(--grey);font-size:11px}
+.bd-wf-more-b{display:flex;flex-direction:column;gap:6px;margin-top:8px}.bd-wf-more-b>.bd-wf-bar{margin:0}
+.bd-wf-sh{font-size:10px;font-weight:700;color:var(--grey);min-width:130px;text-transform:none;letter-spacing:0}
+.bd-wf-more-on{color:var(--navy)!important;background:rgba(23,44,69,.08)!important}
 .bd-wf-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}
 .bd-wf-chips-l{font-size:10px;font-weight:700;color:var(--grey);text-transform:uppercase;letter-spacing:.04em;margin-right:4px}
 .bd-wf-chip{cursor:pointer;font-size:11px;font-weight:600;padding:3px 10px;border-radius:50px;border:1px solid;background:#fff}
@@ -1428,7 +1435,12 @@ var BD_WF_FILTERS=[
 // Tier order for the traffic dropdowns (a plain numeric sort puts 1M+ second).
 var BD_WF_TIER_ORD=['Pre-launch','0-10K','10K-25K','10-50K','25K-50K','50K-100K','50-200K','100K-200K','200K+','200K-500K','500K+','500K-1M','1M+'];
 // Filter bar rows (Alex, 2026-11-24). Row 1 is Possible Abnormalities; row 4 adds products and the pilot switch.
-var BD_WF_FROWS=[['seg','src','grp','st','stage','rcs','chSrc','ty','impl','paid'],['wtt','wts','it','ss','wt','mt'],['pkg','ab','pil']];
+// Filter panel layout (Alex, 2026-12-10; every filter kept): [0] Segment, [1] its Web Traffic
+// Tier chips, [2] Churn details; BD_WF_FMORE = the collapsed "More filters" groups ('ever' = Products Ever Live).
+var BD_WF_FROWS=[['seg','pkg','impl'],['wtt'],['ty','chSrc','wt','ab']];
+var BD_WF_FMORE=[['Status cross-checks',['st','stage','rcs']],['Plan and billing',['src','grp','pil','paid']],['Products',['ever']],['Traffic detail',['it','ss','mt','wts']]];
+var _bdWfMoreOpen=false;
+function bdWfMoreToggle(el){_bdWfMoreOpen=!!(el&&el.open);var h=el&&el.querySelector&&el.querySelector('.bd-wf-ab-h');if(h)h.textContent=_bdWfMoreOpen?'Hide':'Show';}
 function _bdWfWttOf(b){for(var i=0;i<BD_WF_FILTERS.length;i++)if(BD_WF_FILTERS[i].k==='wtt')return BD_WF_FILTERS[i].of(b);return '';}
 // Web Traffic Tier chips (both rows): cnt = brands per tier; at = the click
 // handler's name, called with the chip's index in tiers; note = the explainer under the chips.
@@ -2310,7 +2322,7 @@ function _bdWfRender(){
   // LTV to date: complete months, plus this month so far in Current (a pilot first billed this month is not $0).
   kList.forEach(function(b){var ks=_bdWfKs(b,wf,per),tot=_bdWfTotal(b)+(per!=='lm'&&b.cur!=null?b.cur:0);
     Object.keys(K).forEach(function(c){var v=ks[c];if(!v)return;var o=K[c];o.n++;o.p[v]=(o.p[v]||0)+1;o.mrr+=_bdWfKMrr(b,wf,c);o.tot+=tot;});});
-  var k$=function(v){var a=Math.abs(v);return a>=1e6?'$'+(v/1e6).toFixed(2)+'M':a>=1e4?'$'+Math.round(v/1e3).toLocaleString()+'K':f$(v);};
+  var k$=f$;   // full dollars, never $15K / $1.19M (Alex, 2026-12-10)
   var part=function(o,keys){return keys.filter(function(x){return o.p[x[0]];}).map(function(x){return '<b>'+o.p[x[0]].toLocaleString()+'</b> '+x[1];}).join(' + ')||'none';};
   var _rcOk=wf.recurly&&!wf.recurly.error&&wf.recurly.byKey,_appOk=_bdWfAppOf('')!==undefined;
   var calc={
@@ -2364,22 +2376,21 @@ function _bdWfRender(){
   // (#bd-wf-fhead sticky under the nav, #bd-wf-fbody below it), since nothing sticks
   // inside #bd-content. The filters narrow the whole page; Charges and a category
   // click narrow only the All Brands table. Possible Abnormalities starts collapsed.
-  var fb='<div class="bd-wf-frows">';
+  // ── The filter panel (Alex, 2026-12-10 layout): grouped by job, every filter kept.
+  // 1 Who is in: Status, Pilots, Charges, then First invoice month. 2 Segment. 3 Churn details
+  // (blank for brands still billing). 4 More filters (cross-checks and detail), collapsed.
+  // 5 Possible Abnormalities (a data-quality tool), collapsed, last.
   var flSel=_bdWfFlagF?(_bdWfFlagF==='any'?'Any abnormality':_bdWfFlagF==='none'?'None':((BD_WF_FLAGS.filter(function(f){return f.id===_bdWfFlagF;})[0]||{}).title||_bdWfFlagF)):'';
-  fb+='<details class="bd-wf-ab"'+(_bdWfAbOpen?' open':'')+' ontoggle="bdWfAbToggle(this)"><summary><span class="bd-wf-ab-t">Possible Abnormalities</span>'
+  var abH='<details class="bd-wf-ab"'+(_bdWfAbOpen?' open':'')+' ontoggle="bdWfAbToggle(this)"><summary><span class="bd-wf-ab-t">Possible Abnormalities</span>'
     +'<span class="bd-wf-ab-n">'+flAny.toLocaleString()+' flagged</span>'+(flSel?'<span class="bd-wf-ab-on">Filtering: '+_bdEsc(flSel)+'</span>':'')
     +'<span class="bd-wf-ab-h">'+(_bdWfAbOpen?'Hide':'Show')+'</span></summary><div class="bd-wf-bar" style="margin:8px 0 0">';
-  fb+='<label>Show<select onchange="bdWfSetFlagF(this.value)"'+(_bdWfFlagF?' class="on"':'')+'><option value="">All ('+flPool.length+')</option>'
+  abH+='<label>Show<select onchange="bdWfSetFlagF(this.value)"'+(_bdWfFlagF?' class="on"':'')+'><option value="">All ('+flPool.length+')</option>'
     +'<option value="any"'+(_bdWfFlagF==='any'?' selected':'')+'>Any abnormality ('+flAny+')</option>'
     +'<option value="none"'+(_bdWfFlagF==='none'?' selected':'')+'>None ('+(flPool.length-flAny)+')</option>'
     +BD_WF_FLAGS.map(function(f){return '<option value="'+f.id+'"'+(_bdWfFlagF===f.id?' selected':'')+'>'+_bdEsc(f.title)+' ('+(flCnt[f.id]||0)+')</option>';}).join('')+'</select></label>'+chipH+'</div></details>';
-  // The tier toggles get their own line above the other traffic dropdowns (they are wide).
-  var tr=BD_WF_FROWS[1],trT=tr.indexOf('wtt')>=0;
-  fb+='<div class="bd-wf-bar">'+row(BD_WF_FROWS[0])+'</div><div class="bd-wf-bar">'+(trT?row(['wtt'])+'<span style="flex-basis:100%;height:0"></span>':'')
-    +row(tr.filter(function(k){return k!=='wtt';}))+'</div><div class="bd-wf-bar">';
-  [['ever','Products Ever Live'],['churn','Products Live at Churn']].forEach(function(p){
-    var w=p[0],sel=_bdWfProd[w],wg=wf.widgets;
-    if(w==='churn'&&(!wg||wg.error)){fb+='<label>'+p[1]+'<select disabled><option>Widget data unavailable</option></select></label>';return;}
+  var prodH={};[['ever','Products Ever Live'],['churn','Products Live at Churn']].forEach(function(p){
+    var fb='';var w=p[0],sel=_bdWfProd[w],wg=wf.widgets;
+    if(w==='churn'&&(!wg||wg.error)){fb+='<label>'+p[1]+'<select disabled><option>Widget data unavailable</option></select></label>';prodH[w]=fb;return;}
     // Each option counts the brands that would match with it added to what is picked.
     var pool=_bdWfFilter(all,w,true).map(function(b){return _bdWfTypesOf(b,w);});
     var has=function(ts,need){return ts&&need.every(function(t){return ts.indexOf(t)>=0;});};
@@ -2390,19 +2401,19 @@ function _bdWfRender(){
         return '<label class="bd-wf-ms-o"><input type="checkbox"'+(on?' checked':'')+' onchange="bdWfProdToggle(\''+w+'\',\''+x[0]+'\')"> '+x[1]+'<span>'+n+'</span></label>';}).join('')
       +(sel.length?'<button class="bd-wf-btn" style="margin-top:6px" onclick="bdWfProdClear(\''+w+'\')">Clear</button>':'')
       +'<div class="bd-wf-ms-n">'+(w==='ever'?'From the card’s product counts (a widget seen by 10+ people in a day, or marked live). ':'From daily widget views (10+ people in a day). ')+'Widget data starts '+_bdWfLbl((wg&&wg.from)||'2025-12')+'; brands churned before then drop out while a product is ticked.</div></div></details>';
+    prodH[w]=fb;
   });
-  fb+=row(BD_WF_FROWS[2]);
-  fb+=_bdWfSeg('Pilots',_bdWfPill(_bdWfPil,'incl','Included','pil','Pilot brands count from their Pilot Initiation Fee invoice')
+  var whoH='';
+  // Status (Alex, 2026-12-10): one Billing Summary card's brands, in the period the cards show.
+  whoH+=_bdWfSeg('Status <em class="bd-wf-only">'+(_bdWfPer==='lm'?'end of '+_bdWfLbl(now):'today')+'</em>',_bdWfPillF(_bdWfKst,'','All','bdWfSetKst','Every brand')
+    +Object.keys(BD_WF_KST).map(function(k){return _bdWfPillF(_bdWfKst,k,BD_WF_KST[k],'bdWfSetKst','Only the brands in the '+BD_WF_KST[k]+' card ('+(_bdWfPer==='lm'?'end of '+_bdWfLbl(now):'today')+')');}).join(''));
+  whoH+=_bdWfSeg('Pilots',_bdWfPill(_bdWfPil,'incl','Included','pil','Pilot brands count from their Pilot Initiation Fee invoice')
     +_bdWfPill(_bdWfPil,'excl','Excluded','pil','Leave out pilot brands with no recurring bill since their pilot fee (a plan billed before the pilot does not count as converting)'));
   var _chgOk=wf.charges&&!wf.charges.error&&wf.charges.byKey;
-  fb+=_bdWfSeg('Charges <em class="bd-wf-only">category chart + All Brands</em>',_bdWfPillF(_bdWfChg,'all','All','bdWfSetChg','Every charge, as the Metabase question gives it')
+  whoH+=_bdWfSeg('Charges <em class="bd-wf-only">category chart + All Brands</em>',_bdWfPillF(_bdWfChg,'all','All','bdWfSetChg','Every charge, as the Metabase question gives it')
     +BD_WF_CHG_G.map(function(g){return _bdWfPillF(_bdWfChg,g[0],g[1],'bdWfSetChg',
       _chgOk?{rec:'Plans, web traffic and ClinicianAI. In All Brands, the card amount less one-offs and pilot fees, so bill.com and credits land there; the category chart shows Recurly charges before credits',one:'Clinician reviews, analyses and other one-off charges, from Recurly',pil:'Pilot initiation fees, from Recurly'}[g[0]]+'. Sets Invoiced by category and All Brands.':'The charge split did not load; refresh to retry.');}).join(''));
-  // Status (Alex, 2026-12-10): one Billing Summary card's brands, in the period the cards show.
-  fb+=_bdWfSeg('Status <em class="bd-wf-only">'+(_bdWfPer==='lm'?'end of '+_bdWfLbl(now):'today')+'</em>',_bdWfPillF(_bdWfKst,'','All','bdWfSetKst','Every brand')
-    +Object.keys(BD_WF_KST).map(function(k){return _bdWfPillF(_bdWfKst,k,BD_WF_KST[k],'bdWfSetKst','Only the brands in the '+BD_WF_KST[k]+' card ('+(_bdWfPer==='lm'?'end of '+_bdWfLbl(now):'today')+')');}).join(''));
-  // First invoice month (redesigned 2026-12-09): quick ranges, then a joined From → To box.
-  fb+='</div><div class="bd-wf-bar">'+(function(){
+  var fmH=(function(){
     var pool=_bdWfFilter(all,'fm',true),cnt={},lo='',hi='';
     all.forEach(function(b){if(!b.fm)return;if(!lo||b.fm<lo)lo=b.fm;if(!hi||b.fm>hi)hi=b.fm;});
     pool.forEach(function(b){if(b.fm)cnt[b.fm]=(cnt[b.fm]||0)+1;});
@@ -2425,7 +2436,19 @@ function _bdWfRender(){
       +'<span class="bd-wf-dr-n"><b>'+n.toLocaleString()+'</b> brand'+(n===1?'':'s')+' first invoiced '+((F||T)?'in this range':'in any month')+'</span>'
       +((F||T)?'<span onclick="bdWfClearFm()" role="button" tabindex="0" class="bd-wf-dr-c">Clear</span>':'')+'</div>';
   })();
-  fb+='</div></div>';
+  var grp=function(t,note,body){return '<div class="bd-wf-grp"><div class="bd-wf-gh">'+t+(note?'<em>'+note+'</em>':'')+'</div>'+body+'</div>';};
+  var bar=function(h){return h?'<div class="bd-wf-bar">'+h+'</div>':'';};
+  var moreOn=BD_WF_FMORE.reduce(function(n,g){return n+g[1].filter(function(k){return k==='ever'?_bdWfProd.ever.length:!!_bdWfF[k];}).length;},0);
+  var fb='<div class="bd-wf-frows">'
+    +grp('Who is in','',bar(whoH)+bar(fmH))
+    +grp('Segment','',bar(row(BD_WF_FROWS[0]))+(BD_WF_FROWS[1].indexOf('wtt')>=0?bar(row(['wtt'])):''))
+    +grp('Churn details','blank for brands still billing',bar(row(BD_WF_FROWS[2])+prodH.churn))
+    +'<details class="bd-wf-ab bd-wf-more"'+(_bdWfMoreOpen?' open':'')+' ontoggle="bdWfMoreToggle(this)"><summary><span class="bd-wf-ab-t">More filters</span>'
+    +'<span class="bd-wf-ab-n">status cross-checks, plan and billing, products, traffic detail</span>'+(moreOn?'<span class="bd-wf-ab-on bd-wf-more-on">'+moreOn+' on</span>':'')
+    +'<span class="bd-wf-ab-h">'+(_bdWfMoreOpen?'Hide':'Show')+'</span></summary><div class="bd-wf-more-b">'
+    +BD_WF_FMORE.map(function(g){return '<div class="bd-wf-bar"><span class="bd-wf-sh">'+g[0]+'</span>'+g[1].map(function(k){return k==='ever'?prodH.ever:row([k]);}).join('')+'</div>';}).join('')
+    +'</div></details>'
+    +abH+'</div>';
   // The sticky header: what the filters do, how many brands they leave, each active
   // filter as a removable chip, and a prominent Reset.
   var act=[],chip=function(l,js){act.push('<span class="bd-wf-fc">'+l+'<b role="button" tabindex="0" title="Remove" onclick="'+js+'" onkeydown="if(event.key===\'Enter\'){'+js+'}">✕</b></span>');};

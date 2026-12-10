@@ -12341,6 +12341,22 @@ function chatWfAugment(d) {
   });
   return { months, last, curM, brands };
 }
+// The app's running pilots, as the Billing tab's Pilot card counts them (2026-12-10):
+// brand id -> 'live' | 'wait' (deposit paid / collecting data), demo and test names out.
+// From the app brand book (lite), cached 10 minutes; null when it cannot be read.
+async function chatWfAppPilots(env) {
+  const key = 'chat_wfpil_v1';
+  try { kvOp(); const hit = await env.CONTENT_STORE.get(key, 'json'); if (hit && hit.t && Date.now() - hit.t < 600000 && hit.m) return hit.m; } catch (_) { /* miss */ }
+  try {
+    const app = await fetchBdApp(env, { lite: true });
+    if (!app || !app.brands || !app.brands.length) return null;
+    const m = {};
+    app.brands.forEach(b => { const p = b.pilot;
+      if (p && BDAPP_PILOT_CURRENT.includes(p.status) && !/(demo|test)/i.test(String(b.name || ''))) m[String(b.id)] = p.status === 'live' ? 'live' : 'wait'; });
+    try { kvOp(); await env.CONTENT_STORE.put(key, JSON.stringify({ t: Date.now(), m }), { expirationTtl: 900 }); } catch (_) { /* fine */ }
+    return m;
+  } catch (e) { console.error('chat pilots: app book failed:', (e && e.message) || e); return null; }
+}
 async function chatToolChurnWaterfall(env, input) {
   let hit = null;
   for (const k of [BD_WF_KV, BD_WF_LAST]) {
@@ -12351,7 +12367,10 @@ async function chatToolChurnWaterfall(env, input) {
   const { months, last, curM, brands } = chatWfAugment(d);
   const mo = v => (/^\d{4}-\d{2}$/.test(String(v || '')) ? String(v) : null);
   let list = brands;
-  if (input.pilots === 'excl') list = list.filter(b => !/not converted/i.test(b.pil || ''));
+  // Pilots as the page counts them: the app's running pilots (live + waiting to start);
+  // the Metabase fee label only when the app book cannot be read.
+  const appPil = await chatWfAppPilots(env);
+  if (input.pilots === 'excl') list = list.filter(b => !/not converted/i.test(b.pil || '') && !(appPil && appPil[b.k]));
   // The page's First Month filter: brands FIRST INVOICED in a month range (both ends inclusive).
   const ff = mo(input.first_month_from), ft = mo(input.first_month_to);
   if (ff || ft) list = list.filter(b => b.fm && (!ff || b.fm >= ff) && (!ft || b.fm <= ft));
@@ -12407,8 +12426,9 @@ async function chatToolChurnWaterfall(env, input) {
     else if (_wfIsChurnedSt(b)) ch++;
     else if (_wfIsPausedSt(b)) pa++;
     else inf++;
-    if (b.pil && !/no pilot/i.test(b.pil)) pil++;
+    if (appPil ? appPil[b.k] : (b.pil && !/no pilot/i.test(b.pil))) pil++;
   });
+  const pilLive = appPil ? list.filter(b => appPil[b.k] === 'live').length : null;
   const byMonth = months.map((m, i) => {
     if (m < fromM || m > toM) return null;
     let inv = 0, n = 0, chN = 0, paN = 0;
@@ -12418,7 +12438,8 @@ async function chatToolChurnWaterfall(env, input) {
   }).filter(Boolean);
   const sumCur = list.reduce((s, b) => s + (b.cur != null ? b.cur : 0), 0);
   return Object.assign(meta, { view: 'summary', rule: 'Churned = Churn Status exactly "Churned", dated by the Billing tab\u2019s Churn Month column (the last month invoiced); Paused apart; "Churned (inferred)" (Recurly-only brands with no plan) is not counted as churned. The Billing tab\u2019s Churned tile also counts the inferred ones, so it reads higher. Amounts are net invoiced (credits included); complete months only.',
-    brands: list.length, active, activeNotInvoiced2Months: stale, churned: ch, paused: pa, churnedInferredNotCounted: inf, pilotBrands: pil,
+    brands: list.length, active, activeNotInvoiced2Months: stale, churned: ch, paused: pa, churnedInferredNotCounted: inf, pilotBrands: pil, pilotLive: pilLive, pilotWaitingToStart: pilLive == null ? null : pil - pilLive,
+    pilotRule: appPil ? 'App pilot status: live + waiting to start (deposit paid / collecting data), as the Billing tab\u2019s Pilot card' : 'App pilot status could not be read: brands that paid a pilot fee',
     newThisMonth: list.filter(b => b.x === 'new').length, notInMetabase: list.filter(b => b.x === 'credited' || b.x === 'other').length,
     byMonth, currentMonthSoFar: curM ? { month: curM, invoiced: Math.round(sumCur * 100) / 100, brandsInvoiced: list.filter(b => b.cur != null && b.cur >= 0.01).length, note: 'Recurly only, approximate' } : null });
 }
