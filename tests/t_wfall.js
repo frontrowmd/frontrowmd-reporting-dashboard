@@ -362,6 +362,10 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    ck('  the chip names the category, month, total and brands; one brand is not in the table',/<span class="bd-wf-catf"><i style="background:#1D4ED8"><\/i>Plan \(monthly\) · Oct 26 · \$2,000<em>3 brands · 1 not in the table<\/em>/.test(hc),true);
    ck('  the title says so, the row and slice are marked, the others dim, Reset shows',[/All Brands · Plan \(monthly\) in Oct 26<\/span>/.test(hc),/bd-wf-leg-r sel"/.test(hc),/bd-wf-pie catf"/.test(hc),/onclick="bdWfReset\(\)"/.test(hc),P._bdWfSort],[true,true,true,true,'cat']);
    P.bdWfSetCatF('plan_x');hc=R();ck('Plan (prepaid) lists the prepaid part only',names(hc),['Paused Co']);
+   {P.bdWfSetCatF('plan_x');let hl=R();const tn=(x,l)=>{const m=x.match(new RegExp('<div class="bd-bs-nm">'+l.replace(/[()]/g,'\\$&')+'<div class="bd-bs-det">([^<]*)<'));return m&&m[1];};
+    ck('legend sub-copy counts the brands a click lists in All Brands (one plan brand is not in the table)',[tn(hl,'Plan (monthly)'),tn(hl,'Plan (prepaid multi-month)'),tn(hl,'Pilot initiation fees')],['2 brands in All Brands','1 brand in All Brands','1 brand in All Brands']);
+    ck('  the hover says the same',/data-tip="[^"]*2 brands in All Brands/.test(hl),true);
+    P.bdWfSetCatF('plan_x');P.bdWfSetF('st','Active');hl=R();ck('  and follows the filters',tn(hl,'Plan (monthly)'),'1 brand in All Brands');P.bdWfSetF('st','');P.bdWfSetCatF('plan_x');}
    P.bdWfSetF('ty','Board Defined');hc=R();const hidN=/hidden by filters/.test(hc);P.bdWfSetF('ty','');
    P.bdWfSetCatF('pilot_initiation_fee');hc=R();ck('Pilot initiation fees',names(hc),['Pilot Co']);
    ck('  a second click clears it and puts the sort back',(P.bdWfSetCatF('pilot_initiation_fee'),[P._bdWfCatF,P._bdWfSort,names(R())]),['','first',all0]);

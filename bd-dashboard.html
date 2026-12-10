@@ -1131,7 +1131,13 @@ function bdWfSetCatF(k){
   _bdWfCatF=nk;_bdWfShow=BD_WF_PAGE;
   if(nk){_bdWfSort='cat';_bdWfSortDir=-1;}else if(_bdWfSort==='cat'){_bdWfSort='first';_bdWfSortDir=1;}
   renderBD();
-  if(nk&&typeof document!=='undefined'&&document.getElementById){var el=document.getElementById('bd-sec-wf1');if(el&&el.scrollIntoView)el.scrollIntoView({behavior:'smooth',block:'start'});}
+  // Land W1's heading just below the sticky nav and filter header (scrollIntoView tucked it under them).
+  if(nk&&typeof document!=='undefined'&&document.getElementById){var el=document.getElementById('bd-sec-wf1');
+    if(el&&el.getBoundingClientRect&&typeof window!=='undefined'&&window.scrollTo){
+      var nv=document.getElementById('bd-nav'),fh=document.getElementById('bd-wf-fhead');
+      var off=(nv?nv.offsetHeight:0)+(fh&&fh.style.display!=='none'?fh.offsetHeight+16:0)+12;
+      window.scrollTo({top:Math.max(0,el.getBoundingClientRect().top+(window.pageYOffset||0)-off),behavior:'smooth'});}
+    else if(el&&el.scrollIntoView)el.scrollIntoView({behavior:'smooth',block:'start'});}
 }
 // The selected category's row from last month's mix (with .by brand -> amount), or null.
 function _bdWfCatSel(wf){
@@ -1936,7 +1942,11 @@ function _bdWfInvRow(wf,lastInv,now,unfiltered,list){
   // Narrowed only when every category carries its brands (an older payload cannot be).
   var narrow=ok&&!unfiltered&&list&&c.cats.every(function(x){return x.by;});
   var cats=narrow?_bdWfCatsFor(c.cats,list):ok?c.cats:null,mix=cats?_bdWfCatMix(cats):null;
-  if(mix)mix.filt=!!narrow;
+  if(mix){mix.filt=!!narrow;
+    // Each category's count is what a click lists in All Brands (Alex, 2026-12-10): its
+    // brands among the table's rows (the filters and the Charges view applied).
+    var tk={};_bdWfChgView(list||wf.brands,wf).forEach(function(b){tk[b.k]=1;});
+    mix.rows.forEach(function(x){x.tn=Object.keys(x.by||{}).filter(function(k){return tk[k]&&Math.abs(x.by[k])>=0.005;}).length;});}
   var billed=c&&c.brandsBilled||0;
   if(narrow){var bb={};cats.forEach(function(x){if(x.cat==='credits')return;Object.keys(x.by).forEach(function(k){bb[k]=(bb[k]||0)+x.by[k][0];});});
     billed=Object.keys(bb).filter(function(k){return bb[k]>0.005;}).length;}
@@ -1971,8 +1981,9 @@ function _bdWfCatPie(mix,c){
   var R=94,r=68,cx=100,cy=100,a0=-Math.PI/2,paths='',GAP=0.014;
   var pt=function(rad,a){return (cx+rad*Math.cos(a)).toFixed(2)+','+(cy+rad*Math.sin(a)).toFixed(2);};
   var pc=function(v,of){if(!of)return '';var p=v/of*100;return (p<1&&p>0?p.toFixed(1):Math.round(p))+'%';};
-  var cnt=function(x){return mix.filt?x.nb.toLocaleString()+' brand'+(x.nb===1?'':'s'):x.part?'within '+x.part.toLocaleString()+' plan invoices':x.inv.toLocaleString()+' invoice'+(x.inv===1?'':'s')+' · '+x.br.toLocaleString()+' brand'+(x.br===1?'':'s');};
   var hasBy=rows.some(function(x){return x.nb;});
+  // Brands a click would list in All Brands (x.tn); the old invoice counts only without per-brand data.
+  var cnt=function(x){return hasBy?x.tn.toLocaleString()+' brand'+(x.tn===1?'':'s')+' in All Brands':x.part?'within '+x.part.toLocaleString()+' plan invoices':x.inv.toLocaleString()+' invoice'+(x.inv===1?'':'s')+' · '+x.br.toLocaleString()+' brand'+(x.br===1?'':'s');};
   var clk=function(x){return hasBy?' role="button" tabindex="0" aria-pressed="'+(_bdWfCatF===x.k)+'" onclick="bdWfSetCatF(\''+x.k+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();bdWfSetCatF(\''+x.k+'\')}"':'';};
   var ev=function(x){return clk(x)+' data-k="'+_bdEsc(x.l)+'" data-tip="'+_bdEsc('<div style="font-weight:700;margin-bottom:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+x.col+';margin-right:6px"></span>'+x.l+'</div><div>'+f$(x.amt)+' · '+pc(x.amt,gt)+' of '+gl+' · '+pc(x.amt,all)+' of all charges</div><div style="opacity:.8">'+cnt(x)+'</div>'+(hasBy?'<div style="margin-top:4px;font-weight:600">'+(_bdWfCatF===x.k?'Click to clear the All Brands filter':'Click to list these brands in All Brands')+'</div>':''))+'" onmouseenter="bdBsHover(this,event)" onmousemove="bdBsHover(this,event)" onmouseleave="bdBsOut(this)"';};
   rows.forEach(function(x){
