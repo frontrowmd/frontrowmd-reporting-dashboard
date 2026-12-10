@@ -142,7 +142,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   ck('opening the tab asks the worker once',pageFetches,['/api/bd-waterfall']);
   ck('  and shows a loading band meanwhile',/Running the Metabase Churn Waterfall question/.test(els['bd-content'].innerHTML),true);
   P.BD.wf=d;
-  const R=()=>{P.renderBD();return els['bd-content'].innerHTML;};
+  const R=()=>{P.renderBD();return els['bd-wf-fhead'].innerHTML+els['bd-wf-fbody'].innerHTML+els['bd-content'].innerHTML;};
   let h=R();
   // Rules
   const by=k=>P.BD.wf.brands.find(b=>b.k===k);
@@ -241,15 +241,15 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    P.bdWfW2TierAt(P._bdWfW2TierOpts.indexOf('0-10K'));h=R();
    ck('  unticking it in W2 unticks it on top and W1 returns to every brand',[/aria-checked="true"[^>]*onclick="bdWfTierTopAt/.test(top(h)),w1n(h)],[false,all0]);
    P.bdWfTierTopAt(P._bdWfTierTopOpts.indexOf('10K-25K'));h=R();
-   ck('  a ticked tier shows Reset filters; Reset clears it',[/onclick="bdWfReset\(\)"/.test(top(h)),(P.bdWfReset(),P._bdWfW2Tier.length)],[true,0]);
+   ck('  a ticked tier lights Reset all filters; Reset clears it',[/class="bd-wf-reset" onclick="bdWfReset\(\)"/.test(h),(P.bdWfReset(),P._bdWfW2Tier.length)],[true,0]);
    jul.forEach((b,i)=>Object.assign(b,keep[i]));}
   // First Month range (Alex, 2026-11-27): the last top-bar row; narrows W1 and W2.
   {const top=x=>(x.match(/<div class="bd-wf-frows">[\s\S]*?(?=<\/section>)/)||[''])[0],w1n=x=>['Active','Paused','Churned'].reduce((s,l)=>s+ +((x.match(new RegExp('bd-wf-kpi-l">'+l+'</div><div class="bd-wf-kpi-v">([\\d,]+)'))||[])[1]||'0').replace(/,/g,''),0);
    P.bdWfReset();let h=R();const n0=w1n(h),fms=[...new Set(P.BD.wf.brands.map(b=>b.fm))].sort(),mid=fms[Math.floor(fms.length/2)];
    const last=x=>{const t=top(x);return t.slice(t.lastIndexOf('<div class="bd-wf-bar">'));};
-   ck('First Month: From / To month selects (Earliest / Latest) on the last row, with Reset at its end',[/<label>First Month<select aria-label="First Month from"[^>]*><option value="">Earliest<\/option>/.test(last(h)),/aria-label="First Month to"[^>]*><option value="">Latest/.test(last(h)),/<option value="[\d-]+">[A-Z][a-z]{2} \d\d \(\d+\)<\/option>/.test(last(h))],[true,true,true]);
+   ck('First invoice month: quick ranges, then a From \u2192 To box (Earliest / Latest) on the last row',[/<select aria-label="First invoice month from"[^>]*><option value="">Earliest<\/option>/.test(last(h))&&/class="bd-wf-dr"/.test(last(h)),/aria-label="First invoice month to"[^>]*><option value="">Latest/.test(last(h)),/<option value="[\d-]+">[A-Z][a-z]{2} \d\d \(\d+\)<\/option>/.test(last(h))],[true,true,true]);
    P.bdWfSetFm('from',mid);h=R();const inR=P.BD.wf.brands.filter(b=>P._bdWfFilter([b]).length);
-   ck('  From keeps brands first invoiced in or after it (W1 count drops, a count note and Clear appear, Reset shows)',[w1n(h)<n0,inR.length>0&&inR.every(b=>b.fm>=mid),/brands first invoiced in this range/.test(last(h)),/bdWfClearFm\(\)/.test(last(h)),/onclick="bdWfReset\(\)"/.test(last(h))],[true,true,true,true,true]);
+   ck('  From keeps brands first invoiced in or after it (W1 count drops, a count note and Clear appear, Reset shows)',[w1n(h)<n0,inR.length>0&&inR.every(b=>b.fm>=mid),/brands first invoiced in this range/.test(last(h)),/bdWfClearFm\(\)/.test(last(h)),/class="bd-wf-reset" onclick="bdWfReset\(\)"/.test(h)],[true,true,true,true,true]);
    const g=h.slice(h.indexOf('id="bd-sec-wf2"'));const lbl=m=>P._bdWfLbl(m);
    ck('  W2 follows it: no cohort before From',fms.filter(m=>m<mid).some(m=>g.includes('<td class="rw-c">'+lbl(m)+'</td>')),false);
    P.bdWfSetFm('to',mid);h=R();const g2=h.slice(h.indexOf('id="bd-sec-wf2"'));
@@ -261,7 +261,13 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
     ck('  a range with no complete cohort (e.g. From = this month) shows a note, not a mislabeled or empty grid; export has nothing',[/No cohorts to show/.test(late),/<td class="rw-c">/.test(late),P._bdWfW2Rows()],[true,false,null]);
     const ok=P._bdWfW2Section(wf.brands,wf.months,now,{head:hd});
     ck('  without a range (Growth) the grid is unchanged',[/No cohorts to show/.test(ok),/<td class="rw-c">/.test(ok)],[false,true]);}
-   ck('  each month select has its own label ("to" focuses the To select)',/<label>First Month<select aria-label="First Month from"[\s\S]*?<\/select><\/label><label[^>]*>to<select aria-label="First Month to"/.test(R()),true);
+   ck('  each month select is labelled for screen readers',/aria-label="First invoice month from"[\s\S]*?\u2192[\s\S]*?aria-label="First invoice month to"/.test(R()),true);
+   {const hd=P._bdWfFm,fmsS=fms.filter(Boolean),hi=fmsS[fmsS.length-1];P.bdWfFmRange(P._bdWfAdd(hi,-2),'');let hq=R();
+    const lo=fmsS[0],has3=P._bdWfAdd(hi,-2)>lo;
+    ck('  "Last 3 months" is a quick range when the data is longer than that: it sets From and lights its pill (else the custom box)',[P._bdWfFm.from,/class="bd-wf-pf on"[^>]*>Last 3 months</.test(hq),/bd-wf-dr-box on/.test(hq)],[P._bdWfAdd(hi,-2),has3,!has3]);
+    P.bdWfFmRange(hi.slice(0,4)+'-01','');hq=R();ck('  the current year is a quick range too',/class="bd-wf-pf on"[^>]*>\d{4}</.test(hq),true);
+    P.bdWfFmRange('','');ck('  All time clears it',[P._bdWfFm.from,P._bdWfFm.to,/class="bd-wf-pf on"[^>]*>All time</.test(R())],['','',true]);
+    P.bdWfFmRange('junk','2026-13x');ck('  bad values are dropped',[P._bdWfFm.from,P._bdWfFm.to],['','']);}
    P.bdWfReset();ck('  Reset clears it; W1 is back to every brand',[P._bdWfFm.from+P._bdWfFm.to,w1n(R())],['',n0]);}
   // ── Abnormalities ──
   const M=['2026-01','2026-02','2026-03','2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10'];
@@ -313,7 +319,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    const cell=(x,n,mi)=>{let i=x.indexOf(n+'<span class="bd-wf-k"');i=x.lastIndexOf('<tr',i);const tr=x.slice(i,x.indexOf('</tr>',i));const tds=[...tr.matchAll(/<td class="m[^"]*"[^>]*>([^<]*)<\/td>/g)].map(m=>m[1]);return tds[tds.length-(P.BD.wf.curM?1:0)-P.BD.wf.months.length+mi];};
    P.BD.wf=d;let hc=R();const all0=names(hc),ms=d.months,iA=ms.indexOf('2026-08'),iO=ms.indexOf('2026-10');
    ck('Charges toggle sits beside Pilots: All, Recurring, One-off, Pilot; All on',[...hc.matchAll(/onclick="bdWfSetChg\('(\w+)'\)"[^>]*class="bd-wf-pf( on)?"/g)].map(m=>[m[1],!!m[2]]),[['all',true],['rec',false],['one',false],['pil',false]]);
-   ck('  it comes right after the Pilots switch',hc.indexOf('Charges<span')>hc.indexOf('Pilots<span'),true);
+   ck('  it comes right after the Pilots switch and says it is the table only',[hc.indexOf('Charges <em class="bd-wf-only">All Brands table</em>')>hc.indexOf('Pilots<span'),hc.indexOf('Pilots<span')>0],[true,true]);
    P.bdWfSetChg('one');hc=R();
    ck('  One-off: only brands with one-off charges, at their Recurly amounts',[names(hc),cell(hc,'Stay Co',iA),cell(hc,'Stay Co',iO)],[['Stay Co'],'150','200']);
    ck('  the table header names the view, and Reset filters shows',[/All Brands · One-off charges<\/span>/.test(hc),/onclick="bdWfReset\(\)"/.test(hc)],[true,true]);
@@ -328,6 +334,21 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    P.bdWfSetChg('pil');P.bdWfReset();ck('  Reset puts it back to All',[P._bdWfChg,names(R())],['all',all0]);
    P.BD.wf=Object.assign({},d,{charges:{error:'boom'}});P.bdWfSetChg('one');
    ck('  a failed charge split leaves every brand showing (no empty table)',names(R()),all0);P.bdWfReset();P.BD.wf=d;}
+  // Filter panel (Alex, 2026-12-09): above Billing Summary, sticky header, prominent Reset.
+  {P.BD.wf=d;P.bdWfReset();R();const fh=()=>els['bd-wf-fhead'].innerHTML,fb=()=>els['bd-wf-fbody'].innerHTML;
+   ck('the filters live in the static panel, not in the page content (where nothing can stick)',[/class="bd-wf-frows"/.test(fb()),/class="bd-wf-frows"/.test(els['bd-content'].innerHTML),/id="bd-wf-fhead"[^>]*><\/div>\s*<div class="bd-wf-fwrap" id="bd-wf-fwrap"[^>]*><div class="bd-wf-fbody" id="bd-wf-fbody"><\/div><\/div>\s*<div class="main" id="bd-content">/.test(html)],[true,false,true]);
+   ck('  the header says the filters apply to the whole page, with the brand count',[/Apply to this whole page: the summary cards, Invoiced by category, All Brands and the Retention Waterfall/.test(fh()),/<span class="bd-wf-fh-n"><b>5<\/b> of 5 brands<\/span>/.test(fh())],[true,true]);
+   ck('  with no filters, Reset is shown but off',/class="bd-wf-reset off" onclick="bdWfReset\(\)" disabled/.test(fh()),true);
+   ck('  Possible Abnormalities starts collapsed',[/<details class="bd-wf-ab" ontoggle/.test(fb()),/<details class="bd-wf-ab" open/.test(fb())],[true,false]);
+   P.bdWfSetF('st','Active');P.bdWfSet('pil','excl');R();
+   ck('  filters on: Reset lights up red with the count, and each filter is a removable chip',[/class="bd-wf-reset" onclick="bdWfReset\(\)"[^>]*>\u21ba Reset all filters <b>2<\/b>/.test(fh()),/<span class="bd-wf-fc"><i>Churn Status<\/i> Active<b[^>]*onclick="bdWfSetF\('st',''\)"/.test(fh()),/<i>Pilots<\/i> Excluded/.test(fh())],[true,true,true]);
+   P.bdWfSetF('st','');R();ck('  a chip\u2019s \u2715 removes just that filter',[P._bdWfF.st,P._bdWfPil,/Reset all filters <b>1<\/b>/.test(fh())],['','excl',true]);
+   P.bdWfSetFlagF('unpaid');R();ck('  an Abnormalities filter shows on its collapsed row and as a chip',[/class="bd-wf-ab-on">Filtering: /.test(fb()),/<i>Abnormalities<\/i>/.test(fh())],[true,true]);
+   P.bdWfReset();P.bdWfAbToggle({open:true,querySelector:()=>null});R();ck('  opened, it stays open across a re-render',/<details class="bd-wf-ab" open/.test(fb()),true);P.bdWfAbToggle({open:false,querySelector:()=>null});
+   P.bdSetTab('tracker');ck('  other tabs hide the panel',[els['bd-wf-fhead'].style.display,els['bd-wf-fwrap'].style.display],['none','none']);
+   P.bdSetTab('waterfall');R();ck('  and the Billing tab shows it again',els['bd-wf-fhead'].style.display,'');
+   P.BD.wf={loading:true};R();ck('  hidden while the data loads',els['bd-wf-fhead'].style.display,'none');P.BD.wf=d;R();
+   ck('  the stick logic runs without a layout (no throw), and Escape-closable drop starts closed',[typeof P._bdWfFStick,P._bdWfFDropOn],['function',false]);}
   // Category click-through (Alex, 2026-12-09): a click on a category lists its brands in All Brands.
   {P.BD.wf=d;const names=x=>[...x.matchAll(/<td class="bd-wf-b"[^>]*>(?:<span class="bd-wf-flag[^>]*>[^<]*<\/span>)?([^<]+)<span/g)].map(m=>m[1]);
    let hc=R();const all0=names(hc);
@@ -369,7 +390,12 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   ck('  and bdBsOut restores that resting centre',/card\.hasAttribute\('data-ctr'\)\?card\.getAttribute\('data-ctr'\)/.test(html),true);
   ck('the legend heads with the group total and its share of all charges',/<div class="bd-wf-leg-g"><span>Recurring<\/span><b>\$3,000<\/b><i>52% of all<\/i>/.test(h),true);
   P.bdWfSetF('ty','Board Defined');h=R();
-  ck('  filtered: the card still covers every brand, and says so',/Not narrowed by the filters\./.test(h)&&/\$5,600<\/div>/.test(h),true);P.bdWfReset();
+  P.bdWfReset();P.bdWfSetF('st','Active');h=R();
+  {const ks=P._bdWfFilter(d.brands).map(b=>b.k);let want=0,ns=0;d.categories.cats.forEach(c=>ks.forEach(k=>{if(c.by[k])want+=c.by[k][0];}));
+   ck('  filtered: the card and the pie narrow to the filtered brands, and say so',[/Narrowed to the filtered brands\./.test(h),/Charges as invoiced, the filtered brands/.test(h),(h.match(/Invoiced in Oct 26<\/div><div class="bd-wf-kpi-v">([^<]+)/)||[])[1],/Recurly charges, filtered brands, before credits/.test(h),ks.length<d.brands.length],[true,true,'$'+Math.round(want).toLocaleString(),true,true]);}
+  {const old=Object.assign({},d,{categories:Object.assign({},d.categories,{cats:d.categories.cats.map(c=>Object.assign({},c,{by:undefined}))})});P.BD.wf=old;h=R();
+   ck('  an older payload without brand amounts: not narrowed, and says why',[/Not narrowed by the filters/.test(h),/\$5,600<\/div>/.test(h)],[true,true]);P.BD.wf=d;}
+  P.bdWfReset();
   P.BD.wf=Object.assign({},d,{categories:{error:'boom'}});h=R();
   ck('  a failed category query leaves the tab working, with a note',/The category breakdown did not load \(boom\)/.test(h)&&/id="bd-sec-wf2"/.test(h),true);
   // W2 flagged brands (Alex, 2026-11-24)
@@ -410,7 +436,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    ck('  and a filter for each categorical column',['Source','Group','Churn Status','HubSpot Stage','Churn Source','Web Tier Source','Measured Traffic','Pilot Status'].every(l=>x.indexOf('<label>'+l+'<select')>=0),true);
    {const rows=(x.match(/<div class="bd-wf-frows">[\s\S]*?<\/div><\/div>(?=<\/section>)/)||[''])[0].split('<div class="bd-wf-bar">').slice(1).map(r=>(r.match(/<label>([^<]+)<select/g)||[]).map(m=>m.slice(7,-7)).concat(/bd-wf-ms/.test(r)?['(products)']:[]));
 
-    ck('filters sit in five rows in Alex\u2019s order (2026-11-24); Web Traffic Tier is toggles, First Month the last row (2026-11-27)',rows,[['Possible Abnormalities'],['Company Segment','Source','Group','Churn Status','HubSpot Stage','Recurly State','Churn Source','Churn Type','Ever Implemented','Ever Paid'],['Web Tier Source','Implied Traffic','Self-selected Traffic','Web Tier at Churn','Measured Traffic'],['Package','A/B Test','Pilot Status','(products)'],['First Month']]);}
+    ck('filters sit in five rows in Alex\u2019s order (2026-11-24); Web Traffic Tier is toggles, First Month the last row (2026-11-27)',rows.concat([/<details class="bd-wf-ab" ontoggle/.test(x)?['Possible Abnormalities (collapsed)']:[],/class="bd-wf-dr"/.test(x)?['First invoice month']:[]]),[['Company Segment','Source','Group','Churn Status','HubSpot Stage','Recurly State','Churn Source','Churn Type','Ever Implemented','Ever Paid'],['Web Tier Source','Implied Traffic','Self-selected Traffic','Web Tier at Churn','Measured Traffic'],['Package','A/B Test','Pilot Status','(products)'],[],['Possible Abnormalities (collapsed)'],['First invoice month']]);}
    {const f=P.BD_WF_FILTERS.find(z=>z.k==='wtt').of;
     ck('Web Traffic Tier: Implied, then Self-Selected, nothing else (2026-11-27)',[f({it:'10K-25K',ss:'500K+',wt:'200K+',mt:'1M+'}),f({it:'No traffic data',ss:'500K+',wt:'200K+'}),f({it:'',ss:'Not selected',wt:'50-200K',mt:'1M+'}),f({it:'No traffic data',ss:'Not selected',wt:'50-200K',mt:'No traffic data'}),f({it:'No traffic data',ss:'Not selected',wt:'Not recorded',mt:'No traffic data'}),f({})],['10K-25K','500K+','No traffic data','No traffic data','No traffic data','No traffic data']);}
    P.bdWfSet('cols','default');x=R();
