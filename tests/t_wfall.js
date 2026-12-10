@@ -390,7 +390,33 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    w=mk();w.curM='';P._bdWfPilConv(w);ck('  without this month, a pilot whose first plan bill is this month reads not converted',w.brands[2].pil,'Pilot (not converted)');
    w=mk();w.charges={error:'boom'};P._bdWfPilConv(w);ck('  no charge split: every card label stands',w.brands.map(b=>b.pil).filter(x=>x==='Pilot (converted)').length,4);}
   {P.BD.wf=d;P.bdWfReset();P.bdWfSet('pil','excl');const hx=R();
-   ck('Pilots Excluded: the Pilot card says only converted pilots remain',/bd-wf-kpi-l">Pilot<\/div><div class="bd-wf-kpi-v">0<\/div><div class="bd-wf-kpi-s">Pilots excluded: only pilots that converted to a plan/.test(hx),true);P.bdWfReset();}
+   ck('Pilots Excluded: the Pilot card says only converted pilots remain',/bd-wf-kpi-l">Pilot<\/div><div class="bd-wf-kpi-v">0<\/div><div class="bd-wf-kpi-c">[^]*?<\/div><div class="bd-wf-kpi-s">Pilots excluded: only pilots that converted to a plan/.test(hx),true);P.bdWfReset();}
+  // Billing Summary cards (Alex, 2026-12-10): Current / Last Month, calculations, MRR / ARR / LTV, glow, Status filter.
+  {P.BD.wf=d;P.bdWfReset();const app0=P.BD.app;P.BD.app=undefined;
+   const card=(x,l)=>{const i=x.indexOf('bd-wf-kpi-l">'+l+'</div>');if(i<0)return null;const j=x.lastIndexOf('<div',x.lastIndexOf('<div class="bd-wf-kpi-b"',i)-1);const e=x.indexOf('</div></div></div>',i);const c=x.slice(j,e);
+     const g=re=>{const m=c.match(re);return m?m[1].replace(/<[^>]+>/g,''):null;};
+     return {n:g(/bd-wf-kpi-v">([^<]+)/),calc:g(/bd-wf-kpi-c">= ([^]*?)<\/div>/),mrr:g(/<i>MRR[^<]*<\/i>([^<]+)/),ml:g(/<i>(MRR[^<]*)<\/i>/),arr:g(/<i>ARR<\/i>([^<]+)/),ltv:g(/<i>LTV<\/i>([^<]+)/),glow:/class="bd-wf-kpi glow"/.test(c)};};
+   let x=R();
+   ck('a Current / Last Month switch above the cards, Current on, Last Month names the month',[/<div class="bd-wf-per"><span class="bd-wf-pt-l">Counts at<\/span>/.test(x),/onclick="bdWfSetPer\('cur'\)"[^>]*class="bd-wf-pf on">Current/.test(x),/class="bd-wf-pf">Last Month <i>Oct 26<\/i>/.test(x),x.indexOf('bd-wf-per')<x.indexOf('bd-wf-kpis')],[true,true,true,true]);
+   ck('Current: each card shows its count and how it is made up',['Active','Pilot','Paused','Churned'].map(l=>{const c=card(x,l);return [c.n,c.calc];}),[['1','1 billing'],['1','1 paid a pilot fee'],['1','1 no Recurly pause'],['2','2 Churned']]);
+   ck('  MRR / ARR / LTV along each foot: Active = last month recurring (less one-offs), Paused / Churned = their last invoiced month',['Active','Paused','Churned'].map(l=>{const c=card(x,l);return [c.mrr,c.arr];}),[['$800','$9,600'],['$1,200','$14K'],['$800','$9,600']]);
+   ck('  LTV = average invoiced per brand to date',[card(x,'Active').ltv,card(x,'Paused').ltv],['$4,000','$2,400']);
+   ck('  only Active glows',['Active','Pilot','Paused','Churned'].map(l=>card(x,l).glow),[true,false,false,false]);
+   P.BD.app={brands:[{id:3,name:'Pilot Co',pilot:{status:'live',depositPaidAt:'2026-09-03',postPrice:1999}},{id:4,name:'Never Co',pilot:{status:'collecting_data',depositPaidAt:'2026-11-02',postPrice:999}},{id:1,name:'Stay Co',pilot:{status:'canceled',depositPaidAt:'2026-07-01',postPrice:500}}]};x=R();
+   ck('Pilot from the app: live + waiting to start (a canceled pilot is out); MRR = post-pilot plan price',(c=>[c.n,c.calc,c.mrr])(card(x,'Pilot')),['2','1 live + 1 waiting to start','$2,998']);
+   P.bdWfSetPer('lm');x=R();
+   ck('Last Month (Oct 26): Active = recurring invoiced that month; Pilot = deposit paid by then; Paused / Churned last invoiced before it',['Active','Pilot','Paused','Churned'].map(l=>{const c=card(x,l);return [c.n,c.calc];}),[['1','1 invoiced in Oct 26'],['1','1 live'],['1','1 no recurring bill in Oct 26'],['2','2 Churned']]);
+   ck('  the switch shows Last Month on and says so',[/class="bd-wf-pf on">Last Month/.test(x),/As at the end of Oct 26/.test(x)],[true,true]);
+   P.bdWfSetKst('chu');x=R();const names=y=>[...y.matchAll(/<td class="bd-wf-b"[^>]*>(?:<span class="bd-wf-flag[^>]*>[^<]*<\/span>)?([^<]+)<span/g)].map(m=>m[1]);
+   ck('Status filter (after Charges) keeps one card\'s brands, in the period shown, with a chip',[names(x).sort(),/<i>Status<\/i> Churned <em>Oct 26<\/em>/.test(x),x.indexOf('Status <em class="bd-wf-only">end of Oct 26</em>')>x.indexOf('Charges <em')],[['Gone Co','Never Co'],true,true]);
+   P.bdWfSetPer('cur');x=R();ck('  Current: churned today',names(x).sort(),['Gone Co','Never Co']);
+   P.bdWfSetKst('pil');x=R();ck('  Pilot: the app\'s running pilots',names(x).sort(),['Never Co','Pilot Co']);
+   P.bdWfSetKst('nope');ck('  an unknown status is ignored',P._bdWfKst,'pil');
+   ck('  the cards ignore the Status filter (it picks between them)',['Active','Pilot','Paused','Churned'].map(l=>card(x,l).n),['1','2','1','2']);
+   ck('  MRR labels: Pilot = after pilot, Churned = lost',[card(x,'Active').ml,card(x,'Pilot').ml,card(x,'Churned').ml],['MRR','MRR after pilot','MRR lost']);
+   P.bdWfReset();P.bdWfSet('pil','excl');x=R();ck('  Pilots Excluded also drops running app pilots (none has converted)',card(x,'Pilot').n,'0');P.bdWfReset();
+   P.bdWfReset();ck('  Reset clears it (the period switch is a view, kept)',[P._bdWfKst,P._bdWfPer],['','cur']);
+   P.BD.app=app0;P.bdWfReset();}
   // Billing Summary (Alex, 2026-11-24): renamed; last month's card on row 2 beside the category pie.
   P.BD.wf=d;h=R();
   ck('section W is Billing Summary, and its nav anchor too',/<span class="bd-sec-t">Billing Summary<\/span>/.test(h)&&/'bd-sec-wf0'\)">Billing Summary<\/a>/.test(html),true);
@@ -408,9 +434,9 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   P.bdWfSetChg('nope');ck('  an unknown group is ignored',P._bdWfChg,'one');
   P.bdWfSetCatF('plan_m');P.bdWfSetChg('pil');ck('  switching to a type that hides the picked category clears it',[P._bdWfCatF,P._bdWfSort],['','first']);
   P.bdWfSetChg('all');P.bdWfSetCatF('review');P.bdWfSetChg('one');ck('  but keeps one inside the type',P._bdWfCatF,'review');P.bdWfReset();P.bdWfSetChg('rec');h=R();
-  ck('  Web traffic (first month) folds into Web traffic',P._bdWfCatMix([{cat:'web_traffic',amount:100,multi:0,invoices:1,brands:1},{cat:'web_traffic_one_time',amount:50,multi:0,invoices:1,brands:1}]).rows.map(r=>[r.l,r.amt,r.type]),[['Web traffic',150,'Recurring']]);
+  ck('  Web traffic (first month included) folds into Plan (monthly) (Alex, 2026-12-10)',P._bdWfCatMix([{cat:'plan',amount:200,multi:0,invoices:1,brands:1,by:{a:[200,0]}},{cat:'web_traffic',amount:100,multi:0,invoices:1,brands:1,by:{a:[100,0],b:[100,0]}},{cat:'web_traffic_one_time',amount:50,multi:0,invoices:1,brands:1,by:{c:[50,0]}}]).rows.map(r=>[r.l,r.amt,r.type,Object.keys(r.by).sort()]),[['Plan (monthly)',350,'Recurring',['a','b','c']]]);
   ck('the invoiced card: charges as invoiced, every brand, after credits ($5,800 - $200)',/Invoiced in Oct 26<\/div><div class="bd-wf-kpi-v">\$5,600<\/div>/.test(h)&&/after credits and refunds · 4 brands billed/.test(h),true);
-  ck('  with Recurring, One-off, Pilot, Credits and Total lines',[/Recurring<em>plans \(incl\. \$1,000 prepaid\), web traffic, ClinicianAI<\/em><\/span><span class="bd-wf-inv-v">\$3,000<\/span>/.test(h),/One-off<em>[^<]*<\/em><\/span><span class="bd-wf-inv-v">\$300<\/span>/.test(h),/Pilot<em>pilot initiation fees<\/em><\/span><span class="bd-wf-inv-v">\$2,500<\/span>/.test(h),/Credits &amp; refunds<\/span><span class="bd-wf-inv-v">−\$200<\/span>/.test(h),/Total<\/span><span class="bd-wf-inv-v">\$5,600<\/span>/.test(h)],[true,true,true,true,true]);
+  ck('  with Recurring, One-off, Pilot, Credits and Total lines',[/Recurring<em>plans and web traffic \(incl\. \$1,000 prepaid\), ClinicianAI<\/em><\/span><span class="bd-wf-inv-v">\$3,000<\/span>/.test(h),/One-off<em>[^<]*<\/em><\/span><span class="bd-wf-inv-v">\$300<\/span>/.test(h),/Pilot<em>pilot initiation fees<\/em><\/span><span class="bd-wf-inv-v">\$2,500<\/span>/.test(h),/Credits &amp; refunds<\/span><span class="bd-wf-inv-v">−\$200<\/span>/.test(h)&&/Subtotal<em>before credits and refunds<\/em><\/span><span class="bd-wf-inv-v">\$5,800<\/span>[^]*Credits &amp; refunds/.test(h),/Total<\/span><span class="bd-wf-inv-v">\$5,600<\/span>/.test(h)],[true,true,true,true,true]);
   ck('  and it names the table column it differs from',/The All Brands table’s Oct 26 column \(\$1,000\)/.test(h),true);
   ck('the invoiced card names the fully-credited brands beside brands billed (so 693 vs 682 explains itself)',/4 brands billed · 1 fully credited<\/div>/.test(h),true);
   ck('the pie’s centre rests on the group total and its share of charges, not 0',/data-ctr="\$3,000" data-ctr-l="Recurring · 52% of charges"/.test(h)&&/<div class="bd-bs-cn">\$3,000<\/div><div class="bd-bs-cl">Recurring · 52% of charges<\/div>/.test(h),true);
@@ -496,7 +522,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    ck('W1 has a "Nov 26 so far" column with its totals',/>Nov 26 so far<\/th>/.test(x)&&/<td class="m cur">2<\/td>/.test(x)&&/<td class="m cur">4,000<\/td>/.test(x),true);
    const rowOf2=n=>{let i=x.indexOf('">'+n);if(i<0)return '';i=x.lastIndexOf('<tr',i);return x.slice(i,x.indexOf('</tr>',i));};
    ck('  the new brand’s row: badge, blank months, this month’s amount',/New this month<\/span>/.test(rowOf2('Fresh Pilot'))&&/<td class="m cur">3,000<\/td>/.test(rowOf2('Fresh Pilot')),true);
-   {const cards=h0=>[...h0.slice(h0.indexOf('<div class="bd-wf-kpis">'),h0.indexOf('class="bd-wf-pie')).matchAll(/bd-wf-kpi-l">([^<]+)<\/div><div class="bd-wf-kpi-v">([^<]+)<\/div>(?:<div class="bd-wf-kpi-s">([^<]*)<\/div>)?/g)].map(m=>[m[1],m[2],m[3]||'']);
+   {const cards=h0=>[...h0.slice(h0.indexOf('<div class="bd-wf-kpis">'),h0.indexOf('class="bd-wf-pie')).matchAll(/bd-wf-kpi-l">([^<]+)<\/div><div class="bd-wf-kpi-v">([^<]+)<\/div>(?:<div class="bd-wf-kpi-c">[^]*?<\/div>)?(?:<div class="bd-wf-kpi-s">([^<]*)<\/div>)?/g)].map(m=>[m[1],m[2],m[3]||'']);
     const W2=P.BD.wf,lm=W2.months[W2.months.length-1],li=W2.months.length-1,lbl=P._bdWfLbl(lm),inv=W2.brands.filter(b=>b.a[li]!=null&&b.a[li]>=0.01);
     let c=cards(x);
     ck('Billing Summary: Active, Pilot, Paused, Churned on top; row 2 = the Invoiced card, then the pie (the Paid stack is gone, Alex 2026-12-09)',[c.map(z=>z[0]),/bd-wf-stack|# Invoiced|% Paid/.test(x)],[['Active','Pilot','Paused','Churned','Invoiced in '+lbl],false]);
@@ -510,7 +536,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
     W2.recurly={error:'boom'};c=cards(R());
     ck('  Recurly unread: the card falls back to Churn Status Active, and says so',[c[0][1],/Recurly could not be read/.test(c[0][2])],[String(W2.brands.filter(b=>!P._bdWfChurned(b)).length),true]);
     W2.recurly=keep;c=cards(R());
-    ck('  the other cards say what they count',[c[1][2],c[2][2],c[3][2]],['Brands that paid a pilot initiation fee','Churn Status Paused; Retention counts them as churned','Stopped billing; churn month = last month invoiced']);}
+    ck('  the other cards say what they count',[c[1][2],c[2][2],c[3][2]],['App pilot status did not load: brands that paid a pilot fee','Churn Status Paused; Retention counts them as churned','Stopped billing; churn month = last month invoiced']);}
    // The "not invoiced in 2+ months" note left the Active card (2026-12-09); the flag chip still shows those brands.
    P.bdWfSortBy('m:cur');x=R();
    ck('  sortable: largest this month first',[...x.matchAll(/<td class="bd-wf-b"[^>]*>(?:<span class="bd-wf-flag[^>]*>[^<]*<\/span>)?([^<]+)<span/g)].map(m=>m[1])[0],'Fresh Pilot');

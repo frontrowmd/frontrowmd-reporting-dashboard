@@ -375,6 +375,17 @@ circle.bd-bs-sl{stroke-width:28}
 .bd-wf-kpi::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--acc,#72A4BF)}
 .bd-wf-kpi-l{font-size:10px;font-weight:700;color:rgba(255,255,255,.62);text-transform:uppercase;letter-spacing:.06em}
 .bd-wf-kpi-v{font-family:var(--font-h);font-size:28px;font-weight:700;color:#fff;margin-top:3px;line-height:1.1}
+.bd-wf-kpis>.bd-wf-kpi{display:flex;flex-direction:column;padding:0}.bd-wf-kpi-b{padding:14px 16px 12px 18px;flex:1}
+.bd-wf-kpi-c{font-size:11px;color:rgba(255,255,255,.82);margin-top:4px;line-height:1.4}.bd-wf-kpi-c b{color:#fff;font-weight:700}
+.bd-wf-kpi-f{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.05)}
+.bd-wf-kpi-f span{padding:8px 6px 8px 18px;font-family:var(--font-h);font-size:13px;font-weight:700;color:#fff;white-space:nowrap}
+.bd-wf-kpi-f span+span{padding-left:10px;border-left:1px solid rgba(255,255,255,.08)}
+.bd-wf-kpi-f i{display:block;font-style:normal;font-family:var(--font-b);font-size:9px;font-weight:700;letter-spacing:.06em;color:rgba(255,255,255,.55);margin-bottom:1px}
+.bd-wf-kpi.glow{animation:bdWfGlow 2.4s ease-in-out infinite;box-shadow:0 0 0 1.5px rgba(34,197,94,.65),0 0 14px rgba(34,197,94,.35),0 4px 14px rgba(2,15,24,.16)}
+@keyframes bdWfGlow{0%,100%{box-shadow:0 0 0 1.5px rgba(34,197,94,.55),0 0 10px rgba(34,197,94,.22),0 4px 14px rgba(2,15,24,.16)}50%{box-shadow:0 0 0 2px rgba(74,222,128,.95),0 0 26px rgba(34,197,94,.55),0 4px 14px rgba(2,15,24,.16)}}
+@media (prefers-reduced-motion:reduce){.bd-wf-kpi.glow{animation:none}}
+.bd-wf-per{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}.bd-wf-per-n{font-size:11px;color:var(--grey)}
+.bd-wf-pf i{font-style:normal}
 .bd-wf-kpi-s{font-size:10.5px;color:rgba(255,255,255,.6);margin-top:3px}
 .bd-wf-row2{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:12px;margin:0 0 14px;align-items:stretch}
 .bd-wf-inv{padding:18px 20px}
@@ -388,6 +399,7 @@ circle.bd-bs-sl{stroke-width:28}
 .bd-wf-inv-l.rec .bd-wf-inv-k::before,.bd-wf-inv-l.one .bd-wf-inv-k::before,.bd-wf-inv-l.pil .bd-wf-inv-k::before,.bd-wf-inv-l.cr .bd-wf-inv-k::before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px;vertical-align:1px}
 .bd-wf-inv-l.rec .bd-wf-inv-k::before{background:#3B82F6}.bd-wf-inv-l.one .bd-wf-inv-k::before{background:#F59E0B}.bd-wf-inv-l.pil .bd-wf-inv-k::before{background:#A78BFA}.bd-wf-inv-l.cr .bd-wf-inv-k::before{background:#F87171}
 .bd-wf-inv-l.cr .bd-wf-inv-v{color:#FCA5A5}
+.bd-wf-inv-l.sub{border-top:1.5px solid rgba(255,255,255,.22)}.bd-wf-inv-l.sub .bd-wf-inv-k,.bd-wf-inv-l.sub .bd-wf-inv-v{font-weight:700;color:#fff}
 .bd-wf-inv-l.tot{border-bottom:none}.bd-wf-inv-l.tot .bd-wf-inv-v{color:#86EFAC;font-size:18px}
 .bd-wf-inv-n{margin-top:10px;font-size:10px;line-height:1.5;color:rgba(255,255,255,.5)}
 .bd-wf-pie{margin-top:0;display:flex;flex-direction:column;padding:18px 22px 20px}
@@ -1267,7 +1279,7 @@ function bdWfFetch(fresh){
   });
 }
 function bdWfSetF(k,v){if(!(k in _bdWfF)||_bdWfF[k]===v)return;_bdWfF[k]=v;_bdWfShow=BD_WF_PAGE;renderBD();}
-function bdWfReset(){Object.keys(_bdWfF).forEach(function(k){_bdWfF[k]='';});_bdWfW2Tier=[];_bdWfFm={from:'',to:''};_bdWfProd={ever:[],churn:[]};_bdWfPil='incl';_bdWfChg='all';_bdWfCatF='';if(_bdWfSort==='cat'){_bdWfSort='first';_bdWfSortDir=1;}_bdWfFlagF='';_bdWfQ='';_bdWfShow=BD_WF_PAGE;renderBD();}
+function bdWfReset(){Object.keys(_bdWfF).forEach(function(k){_bdWfF[k]='';});_bdWfW2Tier=[];_bdWfFm={from:'',to:''};_bdWfProd={ever:[],churn:[]};_bdWfPil='incl';_bdWfChg='all';_bdWfKst='';_bdWfCatF='';if(_bdWfSort==='cat'){_bdWfSort='first';_bdWfSortDir=1;}_bdWfFlagF='';_bdWfQ='';_bdWfShow=BD_WF_PAGE;renderBD();}
 function bdWfSet(which,v){
   if(which==='pil')_bdWfPil=(v==='excl')?'excl':'incl';
   else if(which==='ni')_bdWfNI=(v==='excl')?'excl':'incl';
@@ -1297,6 +1309,72 @@ function _bdWfChurnMonth(b){
   return (b.fm&&m<b.fm)?b.fm:m;
 }
 function _bdWfIsPilotOnly(b){return /not converted/i.test(b.pil||'');}
+// ── Billing Summary cards (Alex, 2026-12-10) ──────────────────────────────────
+// A Current / Last Month switch (_bdWfPer) over the four cards, and a Status filter
+// (_bdWfKst) that keeps one card's brands. Which card a brand sits in, per period:
+//  Current    Active  = Recurly billing (active, past any trial) or paused today
+//             Pilot   = the app's pilot status: live, or waiting to start (deposit
+//                       paid / collecting data); a refunded or ended pilot is out
+//             Paused  = Churn Status Paused       Churned = churned, not paused
+//  Last Month (the last complete month, e.g. Nov 26; from the billing history)
+//             Active  = a recurring amount invoiced that month (prepaid spread
+//                       counts), or paused in Recurly by its last day
+//             Pilot   = an app pilot (as above) whose deposit was paid by then
+//             Paused / Churned = today's status, last invoiced before that month
+// Recurring = the month's invoiced amount less one-offs and pilot fees (worker
+// bdWfCharges). MRR (Alex: "recurring invoiced"): Active = last complete month's
+// recurring; Pilot = the post-pilot plan price; Paused / Churned = the recurring of
+// their last invoiced month. ARR = MRR x 12. LTV = average invoiced to date per brand.
+var _bdWfPer='cur',_bdWfKst='';
+var BD_WF_KST={act:'Active',pil:'Pilot',pau:'Paused',chu:'Churned'};
+function bdWfSetPer(v){if((v!=='cur'&&v!=='lm')||_bdWfPer===v)return;_bdWfPer=v;_bdWfShow=BD_WF_PAGE;renderBD();}
+function bdWfSetKst(v){v=v||'';if(v&&!BD_WF_KST[v])return;if(_bdWfKst===v)return;_bdWfKst=v;_bdWfShow=BD_WF_PAGE;renderBD();}
+var _bdWfAppIx=null,_bdWfAppIxFor=null;
+function _bdWfAppOf(k){
+  var app=(typeof BD!=='undefined'&&BD.app&&!BD.app.error&&BD.app.brands)?BD.app:null;if(!app)return undefined;
+  if(_bdWfAppIxFor!==app){_bdWfAppIx={};app.brands.forEach(function(x){_bdWfAppIx[String(x.id)]=x;});_bdWfAppIxFor=app;}
+  return _bdWfAppIx[String(k)]||null;
+}
+// A brand's recurring amount in month index i (null = not invoiced that month).
+function _bdWfRecAt(b,i,wf){
+  var v=b.a&&b.a[i];if(v==null)return null;
+  var ch=wf.charges,bm=ch&&!ch.error&&ch.byKey?ch.byKey[b.k]:null,x=bm&&bm[wf.months[i]]||[0,0];
+  return Math.round((v-x[0]-x[1])*100)/100;
+}
+// The app's pilot bucket: 'live' / 'wait', or '' (not a running paid pilot); null = app not loaded.
+function _bdWfPilotOf(b,end){
+  var a=_bdWfAppOf(b.k);if(a===undefined)return null;
+  var p=a&&a.pilot;if(!p||BD_PILOT_COUNTED.indexOf(p.status)<0||/(demo|test)/i.test(String(a.name||'')))return '';
+  if(end&&!(p.depositPaidAt&&String(p.depositPaidAt).slice(0,10)<=end))return '';
+  return p.status==='live'?'live':'wait';
+}
+// Which cards a brand counts in for a period: {act,pil,pau,chu}, each '' or the part it counts under.
+function _bdWfKs(b,wf,per){
+  var ms=wf.months||[],i=ms.length-1,m=ms[i]||'',end=m+'-31';
+  var rc=wf.recurly&&!wf.recurly.error&&wf.recurly.byKey?wf.recurly.byKey:null,r=rc&&rc[b.k];
+  var ch=_bdWfChurned(b),pz=ch&&/pause/i.test(b.st||''),o={act:'',pil:'',pau:'',chu:''};
+  var pl=_bdWfPilotOf(b,per==='lm'?end:'');
+  if(pl===null)pl=(b.pil&&!/no pilot/i.test(b.pil)&&(per!=='lm'||(b.fm&&b.fm<=m)))?'fee':'';
+  o.pil=pl;
+  if(per==='lm'){
+    var rv=_bdWfRecAt(b,i,wf);
+    o.act=rv!=null&&rv>0.005?'bill':(r&&r.ps&&r.ps<=end)?'paused':'';
+    if(pz&&!(rv!=null&&rv>0.005))o.pau='paused';   // no recurring that month (a one-off alone does not make it active)
+    if(ch&&!pz&&b.li&&b.li<m)o.chu=b.st||'Churned';
+  }else{
+    o.act=rc?(r&&r.bl>0?'bill':r&&r.ps?'paused':''):(!ch?'status':'');
+    if(pz)o.pau=r&&r.ps?'rc':'other';
+    if(ch&&!pz)o.chu=b.st||'Churned';
+  }
+  return o;
+}
+// The card's MRR for a brand (see above).
+function _bdWfKMrr(b,wf,card){
+  var ms=wf.months||[];
+  if(card==='pil'){var a=_bdWfAppOf(b.k);return (a&&a.pilot&&a.pilot.postPrice)||0;}
+  var i=card==='act'?ms.length-1:ms.indexOf(b.li);if(i<0)return 0;
+  var v=_bdWfRecAt(b,i,wf);return v!=null&&v>0?v:0;
+}
 // Never Implemented, for W2's switch (Alex, 2026-11-24: "brands with No for
 // Ever Implemented are not included when Never Implemented is Excluded"):
 // any brand whose widget never went live (Ever Implemented = No), active or
@@ -1396,7 +1474,9 @@ function _bdWfTierList(cnt){
 function _bdWfFilter(brands,skip,noSearch){
   var q=noSearch?'':(_bdWfQ||'').trim().toLowerCase();
   return brands.filter(function(b){
-    if(_bdWfPil==='excl'&&_bdWfIsPilotOnly(b))return false;
+    if(_bdWfPil==='excl'&&(_bdWfIsPilotOnly(b)||_bdWfPilotOf(b,'')))return false;   // a running app pilot has not converted either
+    // Status (Alex, 2026-12-10): one Billing Summary card's brands, in the period the cards show.
+    if(skip!=='kst'&&_bdWfKst&&typeof BD!=='undefined'&&BD.wf&&BD.wf.months&&!_bdWfKs(b,BD.wf,_bdWfPer)[_bdWfKst])return false;
     for(var i=0;i<BD_WF_FILTERS.length;i++){var f=BD_WF_FILTERS[i];if(f.k===skip||!_bdWfF[f.k])continue;if(f.of(b)!==_bdWfF[f.k])return false;}
     // Web Traffic Tier: the multi-select toggles (any ticked tier), not a dropdown.
     if(skip!=='wtt'&&_bdWfW2Tier.length&&_bdWfW2Tier.indexOf(_bdWfWttOf(b))<0)return false;
@@ -1893,11 +1973,11 @@ function bdWfXlsx(){
 // multi-month plans and takes credits off, and bill.com invoices carry no
 // category. Both differences are printed under it.
 // Three groups (Alex, 2026-12-09): Recurring, One-off and Pilot. Web traffic's
-// first-month charge folds into Web traffic (Recurring); pilot initiation fees
+// first-month charge folds into Plan (monthly) since 2026-12-10, its multi-month part into Plan (prepaid); pilot initiation fees
 // are their own Pilot group.
 var BD_WF_CATS=[
   ['plan_m','Plan (monthly)','#1D4ED8','Recurring'],['plan_x','Plan (prepaid multi-month)','#60A5FA','Recurring'],
-  ['web_traffic','Web traffic','#0D9488','Recurring'],['clinician_ai','ClinicianAI','#DB2777','Recurring'],
+  ['clinician_ai','ClinicianAI','#DB2777','Recurring'],
   ['review','Clinician reviews','#F59E0B','One-off'],['clinician_analysis','Clinician analyses','#EA580C','One-off'],['other','Other','#94A3B8','One-off'],
   ['pilot_initiation_fee','Pilot initiation fees','#7C3AED','Pilot']];
 var BD_WF_GRP={rec:'Recurring',one:'One-off',pil:'Pilot'};
@@ -1912,7 +1992,8 @@ function _bdWfCatMix(cats){
     // A plan invoice can hold both kinds of line, so the split rows share one count.
     if(c.cat==='plan'||c.cat==='plan_one_time'){if(c.amount-c.multi)put('plan_m',c.amount-c.multi,true,'m');if(c.multi)put('plan_x',c.multi,true,'x');}
     else if(c.cat==='clinician_ai'||c.cat==='clinician_ai_setup_fee')put('clinician_ai',c.amount);
-    else if(c.cat==='web_traffic'||c.cat==='web_traffic_one_time')put('web_traffic',c.amount);
+    // Web traffic (first month included) is part of Plan (monthly) (Alex, 2026-12-10).
+    else if(c.cat==='web_traffic'||c.cat==='web_traffic_one_time'){if(c.amount-c.multi)put('plan_m',c.amount-c.multi,false,'m');if(c.multi)put('plan_x',c.multi,false,'x');}
     else if(m[c.cat])put(c.cat,c.amount);else put('other',c.amount);
   });
   var rows=BD_WF_CATS.map(function(c){var o=m[c[0]];return {k:c[0],l:c[1],col:c[2],type:c[3],amt:Math.round(o.amt*100)/100,inv:o.inv,br:o.br,part:o.part||0,by:o.by,nb:Object.keys(o.by).length};}).filter(function(r){return r.amt>=0.5;});
@@ -1960,9 +2041,10 @@ function _bdWfInvRow(wf,lastInv,now,unfiltered,list){
   var card='<div class="bd-wf-kpi bd-wf-inv" style="--acc:#16A34A"><div class="bd-wf-kpi-l">Invoiced in '+mo+'</div><div class="bd-wf-kpi-v">'+f$(net)+'</div>'
     +'<div class="bd-wf-kpi-s">Charges as invoiced, '+(narrow?'the filtered brands':'every brand')+', after credits and refunds · '+billed.toLocaleString()+' brands billed'+(!narrow&&c.brandsCredited?' \u00b7 '+c.brandsCredited.toLocaleString()+' fully credited':'')+'</div>'
     +'<div class="bd-wf-inv-t">'
-    +line('rec','Recurring',f$(mix.rec),'plans'+(mix.prepaid?' (incl. '+f$(mix.prepaid)+' prepaid)':'')+', web traffic, ClinicianAI',pc(mix.rec))
+    +line('rec','Recurring',f$(mix.rec),'plans and web traffic'+(mix.prepaid?' (incl. '+f$(mix.prepaid)+' prepaid)':'')+', ClinicianAI',pc(mix.rec))
     +line('one','One-off',f$(mix.oneOff),'clinician reviews and analyses',pc(mix.oneOff))
     +line('pil','Pilot',f$(mix.pil),'pilot initiation fees',pc(mix.pil))
+    +line('sub','Subtotal',f$(mix.total),'before credits and refunds','')
     +(mix.credits?line('cr','Credits &amp; refunds','−'+f$(-mix.credits),'',''):'')
     +line('tot','Total',f$(net),'','')+'</div>'
     +'<div class="bd-wf-inv-n">Recurly charges by invoice date. '+tableNote+(unfiltered?'':narrow?' Narrowed to the filtered brands.':' Not narrowed by the filters (refresh to load per-brand amounts).')+'</div></div>';
@@ -2215,28 +2297,42 @@ function _bdWfRender(){
   var nAct=0,nCh=0,nPa=0,nPil=0,lastInv=0,stale=0;
   list.forEach(function(b){
     if(_bdWfChurned(b)){if(/pause/i.test(b.st))nPa++;else nCh++;}else{nAct++;if(!b.x&&(!b.li||_bdWfDiff(b.li,now)>=2))stale++;}   // b.x: not in the card yet (no li), never "stale"
-    if(b.pil&&!/no pilot/i.test(b.pil))nPil++;
     var v=b.a[nLM];if(v!=null)lastInv+=v;
   });
   // Row 1: the brand counts, as dark cards with a coloured edge each (Alex,
   // 2026-11-24: "stand out more"). Row 2: last month's invoicing, and the pie.
-  var kpi=function(acc,l,v,s,tip){return '<div class="bd-wf-kpi" style="--acc:'+acc+'"'+(tip?' title="'+_bdEsc(tip)+'"':'')+'><div class="bd-wf-kpi-l">'+l+'</div><div class="bd-wf-kpi-v">'+v+'</div>'+(s?'<div class="bd-wf-kpi-s">'+s+'</div>':'')+'</div>';};
-  // Active (Alex, 2026-12-09; this tab only): brands billing in Recurly today, from
-  // the Recurly copy (worker bdWfRecurly bl = subscriptions active and past any trial).
-  // A prepaid multi-month plan stays active between invoices, so it counts; so does a
-  // PAUSED subscription (ps, Alex 2026-12-09: "active card should include paused").
-  // Trials, future starts and onboarding sign-ups do not. Follows the filters. The
-  // card's Churn Status count stands in only when Recurly could not be read.
-  var _rcA=wf.recurly&&!wf.recurly.error&&wf.recurly.byKey?wf.recurly.byKey:null;
-  var nActRc=_rcA?list.filter(function(b){var r=_rcA[b.k];return !!(r&&(r.bl>0||r.ps));}).length:null;
-  // The # Invoiced / Paid / % Paid stack was removed (Alex, 2026-12-09).
+  // 2026-12-10 (Alex): a Current / Last Month switch above them; each card shows how
+  // its count is made up, and MRR / ARR / LTV along its foot (_bdWfKs, _bdWfKMrr).
+  // Active glows. Every card follows the filters.
+  // The cards ignore the Status filter (it picks between them); every other filter applies.
+  var kList=_bdWfKst?_bdWfFilter(all,'kst'):list;
+  var per=_bdWfPer,lmL=_bdWfLbl(now),K={act:{n:0,p:{},mrr:0,tot:0},pil:{n:0,p:{},mrr:0,tot:0},pau:{n:0,p:{},mrr:0,tot:0},chu:{n:0,p:{},mrr:0,tot:0}};
+  // LTV to date: complete months, plus this month so far in Current (a pilot first billed this month is not $0).
+  kList.forEach(function(b){var ks=_bdWfKs(b,wf,per),tot=_bdWfTotal(b)+(per!=='lm'&&b.cur!=null?b.cur:0);
+    Object.keys(K).forEach(function(c){var v=ks[c];if(!v)return;var o=K[c];o.n++;o.p[v]=(o.p[v]||0)+1;o.mrr+=_bdWfKMrr(b,wf,c);o.tot+=tot;});});
+  var k$=function(v){var a=Math.abs(v);return a>=1e6?'$'+(v/1e6).toFixed(2)+'M':a>=1e4?'$'+Math.round(v/1e3).toLocaleString()+'K':f$(v);};
+  var part=function(o,keys){return keys.filter(function(x){return o.p[x[0]];}).map(function(x){return '<b>'+o.p[x[0]].toLocaleString()+'</b> '+x[1];}).join(' + ')||'none';};
+  var _rcOk=wf.recurly&&!wf.recurly.error&&wf.recurly.byKey,_appOk=_bdWfAppOf('')!==undefined;
+  var calc={
+    act:per==='lm'?part(K.act,[['bill','invoiced in '+lmL],['paused','paused']]):_rcOk?part(K.act,[['bill','billing'],['paused','paused']]):part(K.act,[['status','Churn Status Active']]),
+    pil:_appOk?part(K.pil,[['live','live'],['wait','waiting to start']]):part(K.pil,[['fee','paid a pilot fee']]),
+    pau:per==='lm'?part(K.pau,[['paused','no recurring bill in '+lmL]]):part(K.pau,[['rc','paused in Recurly'],['other','no Recurly pause']]),
+    chu:part(K.chu,Object.keys(K.chu.p).sort().map(function(x){return [x,x];}))};
+  var foot=function(c,mrrL){var o=K[c],ltv=o.n?o.tot/o.n:0,ml={pil:'MRR after pilot',chu:'MRR lost'}[c]||'MRR';
+    return '<div class="bd-wf-kpi-f"><span title="'+_bdEsc(mrrL+': '+f$(o.mrr))+'"><i>'+ml+'</i>'+k$(o.mrr)+'</span><span title="ARR = MRR × 12: '+_bdEsc(f$(o.mrr*12))+'"><i>ARR</i>'+k$(o.mrr*12)+'</span>'
+      +'<span title="'+_bdEsc('Average invoiced per brand to date, '+(per==='lm'?'through '+lmL:'this month so far included')+' (Recurly + bill.com, after credits): '+f$(ltv))+'"><i>LTV</i>'+k$(ltv)+'</span></div>';};
+  var kpi=function(c,acc,l,s,tip,mrrL,cls){return '<div class="bd-wf-kpi'+(cls?' '+cls:'')+'" style="--acc:'+acc+'"'+(tip?' title="'+_bdEsc(tip)+'"':'')+'><div class="bd-wf-kpi-b"><div class="bd-wf-kpi-l">'+l+'</div><div class="bd-wf-kpi-v">'+K[c].n.toLocaleString()+'</div>'
+    +'<div class="bd-wf-kpi-c">= '+calc[c]+'</div>'+(s?'<div class="bd-wf-kpi-s">'+s+'</div>':'')+'</div>'+foot(c,mrrL)+'</div>';};
+  var pilS=_bdWfPil==='excl'?'Pilots excluded: only pilots that converted to a plan':_appOk?(per==='lm'?'App pilots with the deposit paid by the end of '+lmL+' (live / waiting as of today)':'Running paid pilots, from the app'):'App pilot status did not load: brands that paid a pilot fee';
+  h+='<div class="bd-wf-per"><span class="bd-wf-pt-l">Counts at</span><div class="bd-wf-pt" role="radiogroup" aria-label="Counts at">'
+    +_bdWfPillF(per,'cur','Current','bdWfSetPer','Today')+_bdWfPillF(per,'lm','Last Month <i>'+lmL+'</i>','bdWfSetPer','The end of '+lmL+', the last complete month')+'</div>'
+    +'<span class="bd-wf-per-n">'+(per==='lm'?'As at the end of '+lmL+', from the billing history':'As of today')+'</span></div>';
   h+='<div class="bd-wf-kpis">'
-    +(nActRc!=null
-      ?kpi('#22C55E','Active',nActRc.toLocaleString(),'Billing or paused in Recurly today, prepaid multi-month plans included','Brands with a Recurly subscription that is active and past any trial, or paused. Trials, subscriptions starting later and onboarding sign-ups are not counted.')
-      :kpi('#22C55E','Active',nAct.toLocaleString(),'Recurly could not be read: brands whose Churn Status is Active'))
-    +kpi('#8B5CF6','Pilot',nPil.toLocaleString(),_bdWfPil==='excl'?'Pilots excluded: only pilots that converted to a plan':'Brands that paid a pilot initiation fee',_bdWfPil==='excl'?'Pilots with no recurring bill since their pilot fee are left out; converted pilots stay.':'Counted from their initiation-fee invoice, converted to a plan or not.')
-    +kpi('#F59E0B','Paused',nPa.toLocaleString(),'Churn Status Paused; Retention counts them as churned')
-    +kpi('#EF4444','Churned',nCh.toLocaleString(),'Stopped billing; churn month = last month invoiced')+'</div>';
+    +kpi('act','#22C55E','Active',per==='lm'?'A recurring amount invoiced in '+lmL+', prepaid multi-month spread, or paused in Recurly by its last day':_rcOk?'Billing or paused in Recurly today, prepaid multi-month plans included':'Recurly could not be read: brands whose Churn Status is Active',
+      per==='lm'?'':'Brands with a Recurly subscription that is active and past any trial, or paused. Trials, subscriptions starting later and onboarding sign-ups are not counted.','MRR = recurring invoiced in '+lmL+' (less one-offs and pilot fees)','glow')
+    +kpi('pil','#8B5CF6','Pilot',pilS,'Live = pilot status live; waiting to start = deposit paid or collecting data. Refunded, ended and test pilots are left out.','MRR = the plan price each pilot moves to after its pilot')
+    +kpi('pau','#F59E0B','Paused',per==='lm'?'Paused today, no recurring bill in '+lmL:'Churn Status Paused; Retention counts them as churned','','MRR = recurring of each brand’s last invoiced month (what it billed before pausing)')
+    +kpi('chu','#EF4444','Churned',per==='lm'?'Churned today, last invoiced before '+lmL:'Stopped billing; churn month = last month invoiced','','MRR lost = recurring of each churned brand’s last invoiced month, every churn to date (not one period)')+'</div>';
   h+=_bdWfInvRow(wf,lastInv,now,list.length===all.length,list);
   // One chip per rule: how many brands it flags under the other filters; a click filters to them.
   var flPool=_bdWfFilter(all,'flag',true),flCnt={},flAny=0;
@@ -2302,6 +2398,9 @@ function _bdWfRender(){
   fb+=_bdWfSeg('Charges <em class="bd-wf-only">category chart + All Brands</em>',_bdWfPillF(_bdWfChg,'all','All','bdWfSetChg','Every charge, as the Metabase question gives it')
     +BD_WF_CHG_G.map(function(g){return _bdWfPillF(_bdWfChg,g[0],g[1],'bdWfSetChg',
       _chgOk?{rec:'Plans, web traffic and ClinicianAI. In All Brands, the card amount less one-offs and pilot fees, so bill.com and credits land there; the category chart shows Recurly charges before credits',one:'Clinician reviews, analyses and other one-off charges, from Recurly',pil:'Pilot initiation fees, from Recurly'}[g[0]]+'. Sets Invoiced by category and All Brands.':'The charge split did not load; refresh to retry.');}).join(''));
+  // Status (Alex, 2026-12-10): one Billing Summary card's brands, in the period the cards show.
+  fb+=_bdWfSeg('Status <em class="bd-wf-only">'+(_bdWfPer==='lm'?'end of '+_bdWfLbl(now):'today')+'</em>',_bdWfPillF(_bdWfKst,'','All','bdWfSetKst','Every brand')
+    +Object.keys(BD_WF_KST).map(function(k){return _bdWfPillF(_bdWfKst,k,BD_WF_KST[k],'bdWfSetKst','Only the brands in the '+BD_WF_KST[k]+' card ('+(_bdWfPer==='lm'?'end of '+_bdWfLbl(now):'today')+')');}).join(''));
   // First invoice month (redesigned 2026-12-09): quick ranges, then a joined From → To box.
   fb+='</div><div class="bd-wf-bar">'+(function(){
     var pool=_bdWfFilter(all,'fm',true),cnt={},lo='',hi='';
@@ -2337,6 +2436,7 @@ function _bdWfRender(){
   if(_bdWfPil!=='incl')chip('<i>Pilots</i> Excluded','bdWfSet(\'pil\',\'incl\')');
   if(_bdWfFlagF)chip('<i>Abnormalities</i> '+_bdEsc(flSel),'bdWfSetFlagF(\'\')');
   if(_bdWfQ)chip('<i>Search</i> “'+_bdEsc(_bdWfQ)+'”','bdWfClearQ()');
+  if(_bdWfKst)chip('<i>Status</i> '+BD_WF_KST[_bdWfKst]+(_bdWfPer==='lm'?' <em>'+_bdWfLbl(now)+'</em>':''),'bdWfSetKst(\'\')');
   if(_bdWfChg!=='all')chip('<i>Charges</i> '+_bdEsc(BD_WF_GRP[_bdWfChg]||_bdWfChg),'bdWfSetChg(\'all\')');
   if(_bdWfCatF){var _cl=(BD_WF_CATS.filter(function(c){return c[0]===_bdWfCatF;})[0]||[0,_bdWfCatF])[1];chip('<i>Category</i> '+_bdEsc(_cl)+' <em>table</em>','bdWfSetCatF(\'\')');}
   var nF=act.length;
