@@ -376,9 +376,7 @@ circle.bd-bs-sl{stroke-width:28}
 .bd-wf-kpi-l{font-size:10px;font-weight:700;color:rgba(255,255,255,.62);text-transform:uppercase;letter-spacing:.06em}
 .bd-wf-kpi-v{font-family:var(--font-h);font-size:28px;font-weight:700;color:#fff;margin-top:3px;line-height:1.1}
 .bd-wf-kpi-s{font-size:10.5px;color:rgba(255,255,255,.6);margin-top:3px}
-.bd-wf-row2{display:grid;grid-template-columns:minmax(300px,380px) minmax(200px,250px) minmax(0,1fr);gap:12px;margin:0 0 14px;align-items:stretch}
-.bd-wf-stack{display:flex;flex-direction:column;gap:12px}
-.bd-wf-stack .bd-wf-kpi{flex:1;display:flex;flex-direction:column;justify-content:center}
+.bd-wf-row2{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:12px;margin:0 0 14px;align-items:stretch}
 .bd-wf-inv{padding:18px 20px}
 .bd-wf-inv .bd-wf-kpi-v{font-size:34px}
 .bd-wf-inv-t{margin-top:14px;border-top:1px solid rgba(255,255,255,.14)}
@@ -387,19 +385,31 @@ circle.bd-bs-sl{stroke-width:28}
 .bd-wf-inv-k em{display:block;font-style:normal;font-weight:400;font-size:10px;color:rgba(255,255,255,.55);margin-top:1px}
 .bd-wf-inv-v{font-family:var(--font-h);font-size:16px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;text-align:right}
 .bd-wf-inv-p{font-size:10.5px;color:rgba(255,255,255,.55);text-align:right}
-.bd-wf-inv-l.rec .bd-wf-inv-k::before,.bd-wf-inv-l.one .bd-wf-inv-k::before,.bd-wf-inv-l.cr .bd-wf-inv-k::before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px;vertical-align:1px}
-.bd-wf-inv-l.rec .bd-wf-inv-k::before{background:#3B82F6}.bd-wf-inv-l.one .bd-wf-inv-k::before{background:#F59E0B}.bd-wf-inv-l.cr .bd-wf-inv-k::before{background:#F87171}
+.bd-wf-inv-l.rec .bd-wf-inv-k::before,.bd-wf-inv-l.one .bd-wf-inv-k::before,.bd-wf-inv-l.pil .bd-wf-inv-k::before,.bd-wf-inv-l.cr .bd-wf-inv-k::before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px;vertical-align:1px}
+.bd-wf-inv-l.rec .bd-wf-inv-k::before{background:#3B82F6}.bd-wf-inv-l.one .bd-wf-inv-k::before{background:#F59E0B}.bd-wf-inv-l.pil .bd-wf-inv-k::before{background:#A78BFA}.bd-wf-inv-l.cr .bd-wf-inv-k::before{background:#F87171}
 .bd-wf-inv-l.cr .bd-wf-inv-v{color:#FCA5A5}
 .bd-wf-inv-l.tot{border-bottom:none}.bd-wf-inv-l.tot .bd-wf-inv-v{color:#86EFAC;font-size:18px}
 .bd-wf-inv-n{margin-top:10px;font-size:10px;line-height:1.5;color:rgba(255,255,255,.5)}
-.bd-wf-pie{margin-top:0;display:flex;flex-direction:column}
-.bd-wf-pie-b{display:grid;grid-template-columns:210px minmax(0,680px);gap:40px;align-items:center;justify-content:center;flex:1}
-.bd-wf-leg-g{display:grid;grid-template-columns:1fr auto 44px;gap:12px;align-items:baseline;padding:8px 8px 5px;margin-top:6px;border-bottom:1.5px solid rgba(23,44,69,.12);font-size:10px;font-weight:700;color:var(--grey);text-transform:uppercase;letter-spacing:.05em}
-.bd-wf-leg-g:first-child{margin-top:0}
-.bd-wf-leg-g b{font-family:var(--font-h);font-size:14px;color:var(--navy);text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
-.bd-wf-leg-g i{font-style:normal;text-align:right;font-weight:600}
-.bd-wf-leg .bd-wf-leg-r{grid-template-columns:10px minmax(150px,1fr) minmax(60px,120px) 84px 44px;padding:5px 8px}
-@media (max-width:1100px){.bd-wf-row2{grid-template-columns:1fr}.bd-wf-stack{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.bd-wf-pie-b{grid-template-columns:1fr;justify-items:center}}
+.bd-wf-pie{margin-top:0;display:flex;flex-direction:column;padding:18px 22px 20px}
+.bd-wf-pie-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.bd-wf-pie-h .bd-bs-s{margin-top:2px}
+.bd-wf-pt{display:inline-flex;background:rgba(23,44,69,.06);border-radius:50px;padding:3px;gap:2px}
+.bd-wf-pf{cursor:pointer;padding:5px 14px;border-radius:50px;font-size:11.5px;font-weight:700;font-family:var(--font-h);color:var(--grey);white-space:nowrap;transition:background .12s,color .12s}
+.bd-wf-pf:hover{color:var(--navy)}.bd-wf-pf.on{background:var(--navy);color:#fff}
+.bd-wf-pf i{font-style:normal;font-weight:600;opacity:.7;margin-left:4px;font-size:10.5px}
+.bd-wf-pf:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+.bd-wf-pie-b{display:grid;grid-template-columns:200px minmax(0,700px);gap:44px;align-items:center;justify-content:center;flex:1}
+.bd-wf-pie .bd-bs-ctr{padding:0 36px}
+.bd-wf-pie .bd-bs-cn{font-size:21px;white-space:nowrap}
+.bd-wf-pie .bd-bs-cl{font-size:9.5px;max-width:120px}
+.bd-wf-leg{min-width:0}
+.bd-wf-leg-g{display:grid;grid-template-columns:1fr auto 74px;gap:12px;align-items:baseline;padding:0 8px 7px;margin-bottom:4px;border-bottom:1.5px solid rgba(23,44,69,.12);font-size:10px;font-weight:700;color:var(--grey);text-transform:uppercase;letter-spacing:.05em}
+.bd-wf-leg-g b{font-family:var(--font-h);font-size:15px;color:var(--navy);text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
+.bd-wf-leg-g i{font-style:normal;text-align:right;font-weight:600;text-transform:none;letter-spacing:0}
+.bd-wf-leg .bd-wf-leg-r{grid-template-columns:10px minmax(150px,1fr) minmax(70px,160px) 90px 44px;gap:14px;padding:8px}
+.bd-wf-leg-e{padding:14px 8px;font-size:12px;color:var(--grey)}
+@media (max-width:1100px){.bd-wf-row2{grid-template-columns:1fr}}
+@media (max-width:700px){.bd-wf-pie-b{grid-template-columns:1fr;justify-items:center}.bd-wf-leg{width:100%}.bd-wf-leg .bd-wf-leg-r{grid-template-columns:10px minmax(0,1fr) 84px 40px}.bd-wf-leg .bd-bs-bar{display:none}}
 .bd-wf-bar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;font-size:11px;color:var(--grey);margin:0 0 4px}
 .bd-wf-bar label{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 .bd-wf-bar select{font-family:var(--font-b);font-size:11px;padding:4px 7px;border:1px solid var(--border);border-radius:6px;color:var(--navy);background:#fff;text-transform:none;letter-spacing:0;font-weight:500;max-width:210px}
@@ -1046,6 +1056,34 @@ function _bdWfTypesOf(b,w){
   return Object.keys(o).filter(function(t){return o[t].indexOf(cm)>=0;});
 }
 var _bdWfPil='incl',_bdWfNI='excl',_bdWfMode='pct',_bdWfMetric='ret',_bdWfFrom='all';
+// Charge-type toggles (Alex, 2026-12-09): the Invoiced by category panel shows one of
+// Recurring / One-off / Pilot; the All Brands table can show all charges or one type.
+var _bdWfCatG='rec',_bdWfChg='all';
+var BD_WF_CHG_G=[['rec','Recurring'],['one','One-off'],['pil','Pilot']];
+function bdWfSetCatG(v){if(!BD_WF_CHG_G.some(function(g){return g[0]===v;})||_bdWfCatG===v)return;_bdWfCatG=v;renderBD();}
+function bdWfSetChg(v){if(v!=='all'&&!BD_WF_CHG_G.some(function(g){return g[0]===v;}))return;if(_bdWfChg===v)return;_bdWfChg=v;_bdWfShow=BD_WF_PAGE;renderBD();}
+function _bdWfPillF(cur,v,label,fn,tip){
+  var on=cur===v;
+  return '<span role="radio" aria-checked="'+on+'" tabindex="0"'+(tip?' title="'+_bdEsc(tip)+'"':'')+' onclick="'+fn+'(\''+v+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();'+fn+'(\''+v+'\')}" class="bd-wf-pf'+(on?' on':'')+'">'+label+'</span>';
+}
+// All Brands in one charge type: Pilot = pilot initiation fees and One-off = reviews,
+// analyses and other non-recurring lines, each brand-month from Recurly as invoiced
+// (worker bdWfCharges); Recurring = the card's amount less those two, so bill.com,
+// prepaid months spread by the card and credits stay in Recurring and the three
+// views add back up to All. Brands with nothing of the type drop out.
+function _bdWfChgView(list,wf){
+  var ch=wf&&wf.charges;
+  if(_bdWfChg==='all'||!ch||ch.error||!ch.byKey)return list;
+  var ms=wf.months,curM=wf.curM,g=_bdWfChg;
+  return list.map(function(b){
+    var o=ch.byKey[b.k]||{};
+    var pick=function(v,m){var x=o[m]||[0,0];if(g==='one')return x[0]?x[0]:null;if(g==='pil')return x[1]?x[1]:null;
+      return v==null?null:Math.round((v-x[0]-x[1])*100)/100;};
+    var a=b.a.map(function(v,i){return pick(v,ms[i]);}),cur=curM?pick(b.cur,curM):b.cur;
+    var any=a.some(function(v){return v!=null&&Math.abs(v)>=0.01;})||(cur!=null&&Math.abs(cur)>=0.01);
+    return any?Object.assign({},b,{a:a,cur:cur}):null;
+  }).filter(Boolean);
+}
 // Web Traffic Tier toggles (Alex, 2026-11-25): a multi-select of the Web
 // Traffic Tier values (BD_WF_FILTERS 'wtt'); a brand stays when its tier is any
 // ticked one. Empty = all tiers. ONE selection, shown twice and kept in sync
@@ -1092,7 +1130,7 @@ function bdWfFetch(fresh){
   });
 }
 function bdWfSetF(k,v){if(!(k in _bdWfF)||_bdWfF[k]===v)return;_bdWfF[k]=v;_bdWfShow=BD_WF_PAGE;renderBD();}
-function bdWfReset(){Object.keys(_bdWfF).forEach(function(k){_bdWfF[k]='';});_bdWfW2Tier=[];_bdWfFm={from:'',to:''};_bdWfProd={ever:[],churn:[]};_bdWfPil='incl';_bdWfFlagF='';_bdWfQ='';_bdWfShow=BD_WF_PAGE;renderBD();}
+function bdWfReset(){Object.keys(_bdWfF).forEach(function(k){_bdWfF[k]='';});_bdWfW2Tier=[];_bdWfFm={from:'',to:''};_bdWfProd={ever:[],churn:[]};_bdWfPil='incl';_bdWfChg='all';_bdWfFlagF='';_bdWfQ='';_bdWfShow=BD_WF_PAGE;renderBD();}
 function bdWfSet(which,v){
   if(which==='pil')_bdWfPil=(v==='excl')?'excl':'incl';
   else if(which==='ni')_bdWfNI=(v==='excl')?'excl':'incl';
@@ -1672,7 +1710,7 @@ function bdWfW2Xlsx(){
 function bdWfXlsx(){
   var wf=BD&&BD.wf;if(!wf||!wf.brands)return;
   _bdWfFlagsAll(wf);
-  var list=_bdWfSorted(_bdWfFilter(wf.brands));
+  var list=_bdWfSorted(_bdWfChgView(_bdWfFilter(wf.brands),wf));
   var rows=[['Brand key','Brand','Source','Group','Churn status','HubSpot stage','First month','Last invoiced','Churn month (last invoiced)','Months until churn','Invoiced months','Total invoiced',
     'Metabase churn month','Churn source','Metabase months until churn','Ever implemented','Ever paid','Churn type','Segment','A/B test','Web tier at churn','Web tier source',
     'Self-selected traffic','Implied traffic','Implied views 30d','Measured traffic','Measured views 30d','Clinicians\u2019 Choice products','Clinician Reviews products','Product Analysis products','ClinicianAI products',
@@ -1680,7 +1718,8 @@ function bdWfXlsx(){
   list.forEach(function(b){var c=_bdWfChurnMonth(b);rows.push([b.k,b.n,b.src,b.grp,b.st,b.stage,b.fm,b.li,c,c?_bdWfDiff(b.fm,c):'',b.mi,_bdWfTotal(b),
     b.hsCh,b.chSrc,b.mu,b.impl?'Yes':'No',b.paid?'Yes':'No',b.ty,b.seg,b.ab,b.wt,b.wts,b.ss,b.it,b.v30,b.mt,b.mv,b.cc,b.rv,b.ca,b.cai,b.pe,b.pc,b.pkg,b.pil,
     (b._fl||[]).map(function(f){return f.title;}).join('; ')].concat(b.a.map(function(v){return v==null?'':v;})).concat(wf.curM?[b.cur==null?'':b.cur]:[]));});
-  _bdDl(_bdXlsx('All Brands',rows),'churn-waterfall.xlsx');
+  var _gl=_bdWfChg!=='all'&&wf.charges&&!wf.charges.error?BD_WF_GRP[_bdWfChg]:'';
+  _bdDl(_bdXlsx(_gl?'All Brands - '+_gl:'All Brands',rows),'churn-waterfall'+(_gl?'-'+_gl.toLowerCase().replace(/[^a-z]+/g,'-'):'')+'.xlsx');
 }
 // The two total rows stick under the header row at its MEASURED height: a
 // hard-coded offset leaves a gap (or an overlap) wherever the font renders a
@@ -1691,11 +1730,15 @@ function bdWfXlsx(){
 // filters and does not tie to the card exactly: the card spreads prepaid
 // multi-month plans and takes credits off, and bill.com invoices carry no
 // category. Both differences are printed under it.
+// Three groups (Alex, 2026-12-09): Recurring, One-off and Pilot. Web traffic's
+// first-month charge folds into Web traffic (Recurring); pilot initiation fees
+// are their own Pilot group.
 var BD_WF_CATS=[
   ['plan_m','Plan (monthly)','#1D4ED8','Recurring'],['plan_x','Plan (prepaid multi-month)','#60A5FA','Recurring'],
-  ['web_traffic','Web traffic','#0D9488','Recurring'],['web_traffic_one_time','Web traffic (first month)','#5EEAD4','One-off'],
-  ['pilot_initiation_fee','Pilot initiation fees','#7C3AED','One-off'],['review','Clinician reviews','#F59E0B','One-off'],
-  ['clinician_analysis','Clinician analyses','#F97316','One-off'],['clinician_ai','ClinicianAI','#EC4899','Recurring'],['other','Other','#94A3B8','One-off']];
+  ['web_traffic','Web traffic','#0D9488','Recurring'],['clinician_ai','ClinicianAI','#DB2777','Recurring'],
+  ['review','Clinician reviews','#F59E0B','One-off'],['clinician_analysis','Clinician analyses','#EA580C','One-off'],['other','Other','#94A3B8','One-off'],
+  ['pilot_initiation_fee','Pilot initiation fees','#7C3AED','Pilot']];
+var BD_WF_GRP={rec:'Recurring',one:'One-off',pil:'Pilot'};
 function _bdWfCatMix(cats){
   var m={},credits=0;BD_WF_CATS.forEach(function(c){m[c[0]]={amt:0,inv:0,br:0};});
   (cats||[]).forEach(function(c){
@@ -1704,65 +1747,73 @@ function _bdWfCatMix(cats){
     // A plan invoice can hold both kinds of line, so the split rows share one count.
     if(c.cat==='plan'||c.cat==='plan_one_time'){if(c.amount-c.multi)put('plan_m',c.amount-c.multi,true);if(c.multi)put('plan_x',c.multi,true);}
     else if(c.cat==='clinician_ai'||c.cat==='clinician_ai_setup_fee')put('clinician_ai',c.amount);
+    else if(c.cat==='web_traffic'||c.cat==='web_traffic_one_time')put('web_traffic',c.amount);
     else if(m[c.cat])put(c.cat,c.amount);else put('other',c.amount);
   });
   var rows=BD_WF_CATS.map(function(c){var o=m[c[0]];return {k:c[0],l:c[1],col:c[2],type:c[3],amt:Math.round(o.amt*100)/100,inv:o.inv,br:o.br,part:o.part||0};}).filter(function(r){return r.amt>=0.5;});
-  // Recurring first, then one-offs, each by size.
-  rows.sort(function(a,b){return (a.type===b.type?0:a.type==='Recurring'?-1:1)||b.amt-a.amt;});
-  var tot=rows.reduce(function(t,r){return t+r.amt;},0),oneOff=rows.filter(function(r){return r.type==='One-off';}).reduce(function(t,r){return t+r.amt;},0);
+  // Each group's categories by size.
+  rows.sort(function(a,b){return b.amt-a.amt;});
+  var tot=rows.reduce(function(t,r){return t+r.amt;},0);
+  var sum=function(type){return Math.round(rows.filter(function(r){return r.type===type;}).reduce(function(t,r){return t+r.amt;},0)*100)/100;};
   var px=rows.filter(function(r){return r.k==='plan_x';})[0];
-  return {rows:rows,total:tot,rec:Math.round((tot-oneOff)*100)/100,oneOff:Math.round(oneOff*100)/100,prepaid:px?px.amt:0,credits:Math.round(credits*100)/100};
+  return {rows:rows,total:tot,rec:sum('Recurring'),oneOff:sum('One-off'),pil:sum('Pilot'),prepaid:px?px.amt:0,credits:Math.round(credits*100)/100};
 }
 // Row 2 (Alex, 2026-11-24, second pass): one panel. Left, last month's
 // charges as invoiced for every brand after credits and refunds, split into
 // Recurring and One-off with their totals; then the donut (brands billed in its
 // centre) and a legend grouped under the same two totals.
-function _bdWfInvRow(wf,lastInv,now,unfiltered,mid){
-  mid=mid||'';
+function _bdWfInvRow(wf,lastInv,now,unfiltered){
   var c=wf.categories,mix=(c&&!c.error&&c.cats&&c.cats.length)?_bdWfCatMix(c.cats):null;
   var tableNote='The All Brands table’s '+_bdWfLbl(now)+' column ('+f$(lastInv)+(unfiltered?'':', filtered brands')+') spreads prepaid multi-month plans over the months they cover and includes bill.com, so it reads differently.';
   if(!mix){
     return '<div class="bd-wf-row2"><div class="bd-wf-kpi bd-wf-inv" style="--acc:#16A34A"><div class="bd-wf-kpi-l">Invoiced in '+_bdWfLbl(now)+'</div><div class="bd-wf-kpi-v">'+f$(lastInv)+'</div>'
-      +'<div class="bd-wf-kpi-s">The category breakdown did not load'+(c&&c.error?' ('+_bdEsc(c.error)+')':'')+', so this is the All Brands table’s column: Recurly + bill.com, multi-month plans spread. Refresh to retry.</div></div>'+mid+'</div>';
+      +'<div class="bd-wf-kpi-s">The category breakdown did not load'+(c&&c.error?' ('+_bdEsc(c.error)+')':'')+', so this is the All Brands table’s column: Recurly + bill.com, multi-month plans spread. Refresh to retry.</div></div></div>';
   }
   var mo=_bdWfLbl(c.month||now),net=mix.total+mix.credits,pc=function(v){return mix.total?Math.round(v/mix.total*100)+'%':'';};
   var line=function(cls,l,v,sub,p){return '<div class="bd-wf-inv-l '+cls+'"><span class="bd-wf-inv-k">'+l+(sub?'<em>'+sub+'</em>':'')+'</span><span class="bd-wf-inv-v">'+v+'</span><span class="bd-wf-inv-p">'+(p||'')+'</span></div>';};
   var card='<div class="bd-wf-kpi bd-wf-inv" style="--acc:#16A34A"><div class="bd-wf-kpi-l">Invoiced in '+mo+'</div><div class="bd-wf-kpi-v">'+f$(net)+'</div>'
     +'<div class="bd-wf-kpi-s">Charges as invoiced, every brand, after credits and refunds · '+(c.brandsBilled||0).toLocaleString()+' brands billed'+(c.brandsCredited?' \u00b7 '+c.brandsCredited.toLocaleString()+' fully credited':'')+'</div>'
     +'<div class="bd-wf-inv-t">'
-    +line('rec','Recurring',f$(mix.rec),mix.prepaid?'incl. '+f$(mix.prepaid)+' prepaid multi-month':'',pc(mix.rec))
-    +line('one','One-off',f$(mix.oneOff),'pilot fees, reviews, analyses, first-month traffic',pc(mix.oneOff))
+    +line('rec','Recurring',f$(mix.rec),'plans'+(mix.prepaid?' (incl. '+f$(mix.prepaid)+' prepaid)':'')+', web traffic, ClinicianAI',pc(mix.rec))
+    +line('one','One-off',f$(mix.oneOff),'clinician reviews and analyses',pc(mix.oneOff))
+    +line('pil','Pilot',f$(mix.pil),'pilot initiation fees',pc(mix.pil))
     +(mix.credits?line('cr','Credits &amp; refunds','−'+f$(-mix.credits),'',''):'')
     +line('tot','Total',f$(net),'','')+'</div>'
     +'<div class="bd-wf-inv-n">Recurly charges by invoice date. '+tableNote+(unfiltered?'':' Not narrowed by the filters.')+'</div></div>';
-  return '<div class="bd-wf-row2">'+card+mid+_bdWfCatPie(mix,c)+'</div>';
+  return '<div class="bd-wf-row2">'+card+_bdWfCatPie(mix,c)+'</div>';
 }
+// One group at a time (Alex, 2026-12-09): a Recurring / One-off / Pilot toggle in
+// the header; the donut and legend show that group's categories, shares within the
+// group; the centre rests on the group's total and its share of all charges.
 function _bdWfCatPie(mix,c){
-  var tot=mix.total;if(!tot)return '';
-  var R=86,r=58,cx=100,cy=100,a0=-Math.PI/2,paths='',GAP=0.012;
+  var all=mix.total;if(!all)return '';
+  var gk=_bdWfCatG,gl=BD_WF_GRP[gk]||'Recurring',rows=mix.rows.filter(function(x){return x.type===gl;});
+  var gt=gk==='one'?mix.oneOff:gk==='pil'?mix.pil:mix.rec;
+  var R=94,r=68,cx=100,cy=100,a0=-Math.PI/2,paths='',GAP=0.014;
   var pt=function(rad,a){return (cx+rad*Math.cos(a)).toFixed(2)+','+(cy+rad*Math.sin(a)).toFixed(2);};
-  var pct=function(v){var p=v/tot*100;return (p<1&&p>0?p.toFixed(1):Math.round(p))+'%';};
-  var cnt=function(x){return x.part?'within '+x.part+' plan invoices':x.inv+' invoice'+(x.inv===1?'':'s')+' · '+x.br+' brand'+(x.br===1?'':'s');};
-  var ev=function(x){return ' data-k="'+_bdEsc(x.l)+'" data-tip="'+_bdEsc('<div style="font-weight:700;margin-bottom:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+x.col+';margin-right:6px"></span>'+x.l+'</div><div>'+f$(x.amt)+' · '+pct(x.amt)+' · '+x.type+'</div><div style="opacity:.8">'+cnt(x)+'</div>')+'" onmouseenter="bdBsHover(this,event)" onmousemove="bdBsHover(this,event)" onmouseleave="bdBsOut(this)"';};
-  mix.rows.forEach(function(x){
-    var span=x.amt/tot*2*Math.PI,full=x.amt>=tot-0.01,g=full?0:Math.min(GAP,span/4),s0=a0+g/2,s1=a0+span-g/2,big=(s1-s0)>Math.PI?1:0;
-    paths+=full?'<circle class="bd-bs-sl" cx="'+cx+'" cy="'+cy+'" r="'+((R+r)/2)+'" fill="none" stroke="'+x.col+'" stroke-width="'+(R-r)+'"'+ev(x)+'/>'
+  var pc=function(v,of){if(!of)return '';var p=v/of*100;return (p<1&&p>0?p.toFixed(1):Math.round(p))+'%';};
+  var cnt=function(x){return x.part?'within '+x.part.toLocaleString()+' plan invoices':x.inv.toLocaleString()+' invoice'+(x.inv===1?'':'s')+' · '+x.br.toLocaleString()+' brand'+(x.br===1?'':'s');};
+  var ev=function(x){return ' data-k="'+_bdEsc(x.l)+'" data-tip="'+_bdEsc('<div style="font-weight:700;margin-bottom:3px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+x.col+';margin-right:6px"></span>'+x.l+'</div><div>'+f$(x.amt)+' · '+pc(x.amt,gt)+' of '+gl+' · '+pc(x.amt,all)+' of all charges</div><div style="opacity:.8">'+cnt(x)+'</div>')+'" onmouseenter="bdBsHover(this,event)" onmousemove="bdBsHover(this,event)" onmouseleave="bdBsOut(this)"';};
+  rows.forEach(function(x){
+    var span=gt?x.amt/gt*2*Math.PI:0,full=x.amt>=gt-0.01,g=full?0:Math.min(GAP,span/4),s0=a0+g/2,s1=a0+span-g/2,big=(s1-s0)>Math.PI?1:0;
+    paths+=full?'<circle class="bd-bs-sl" cx="'+cx+'" cy="'+cy+'" r="'+((R+r)/2)+'" fill="none" style="stroke:'+x.col+';stroke-width:'+(R-r)+'px"'+ev(x)+'/>'
       :'<path class="bd-bs-sl" d="M'+pt(R,s0)+' A'+R+','+R+' 0 '+big+' 1 '+pt(R,s1)+' L'+pt(r,s1)+' A'+r+','+r+' 0 '+big+' 0 '+pt(r,s0)+' Z" fill="'+x.col+'"'+ev(x)+'/>';
     a0+=span;});
-  var grp=function(type,total){
-    var rs=mix.rows.filter(function(x){return x.type===type;});if(!rs.length)return '';
-    return '<div class="bd-wf-leg-g"><span>'+type+'</span><b>'+f$(total)+'</b><i>'+pct(total)+'</i></div>'
-      +rs.map(function(x){return '<div class="bd-bs-row bd-wf-leg-r"'+ev(x)+'><span class="bd-bs-dot" style="background:'+x.col+'"></span>'
-        +'<div class="bd-bs-nm">'+x.l+'<div class="bd-bs-det">'+cnt(x)+'</div></div>'
-        +'<div class="bd-bs-bar"><span style="width:'+(x.amt/tot*100).toFixed(1)+'%;background:'+x.col+'"></span></div>'
-        +'<div class="bd-bs-n">'+f$(x.amt)+'</div><div class="bd-bs-p">'+pct(x.amt)+'</div></div>';}).join('');
-  };
-  var nb=(c.brandsBilled||0).toLocaleString();
-  return '<div class="bd-bs bd-wf-pie" data-ctr="'+nb+'" data-ctr-l="brands billed">'
-    +'<div class="bd-bs-head"><span class="bd-bs-t">Invoiced by category</span><span class="bd-bs-s">'+_bdWfLbl(c.month)+' · before credits and refunds · hover a slice</span></div>'
-    +'<div class="bd-wf-pie-b"><div class="bd-bs-donut"><svg viewBox="0 0 200 200" role="img" aria-label="Invoiced by category">'+paths+'</svg>'
-    +'<div class="bd-bs-ctr"><div class="bd-bs-cn">'+nb+'</div><div class="bd-bs-cl">brands billed</div></div></div>'
-    +'<div class="bd-wf-leg">'+grp('Recurring',mix.rec)+grp('One-off',mix.oneOff)+'</div></div>'
+  if(!rows.length)paths='<circle cx="100" cy="100" r="'+((R+r)/2)+'" fill="none" stroke="rgba(23,44,69,.08)" stroke-width="'+(R-r)+'"/>';
+  var leg=rows.map(function(x){return '<div class="bd-bs-row bd-wf-leg-r"'+ev(x)+'><span class="bd-bs-dot" style="background:'+x.col+'"></span>'
+      +'<div class="bd-bs-nm">'+x.l+'<div class="bd-bs-det">'+cnt(x)+'</div></div>'
+      +'<div class="bd-bs-bar"><span style="width:'+(gt?(x.amt/gt*100).toFixed(1):0)+'%;background:'+x.col+'"></span></div>'
+      +'<div class="bd-bs-n">'+f$(x.amt)+'</div><div class="bd-bs-p">'+pc(x.amt,gt)+'</div></div>';}).join('');
+  var tog=BD_WF_CHG_G.map(function(g){var v=g[0]==='one'?mix.oneOff:g[0]==='pil'?mix.pil:mix.rec;
+    return _bdWfPillF(gk,g[0],g[1]+' <i>'+pc(v,all)+'</i>','bdWfSetCatG',g[1]+': '+f$(v)+' of '+f$(all)+' charged in '+_bdWfLbl(c.month));}).join('');
+  var ctr=f$(gt),ctrL=gl+' · '+pc(gt,all)+' of charges';
+  return '<div class="bd-bs bd-wf-pie" data-ctr="'+_bdEsc(ctr)+'" data-ctr-l="'+_bdEsc(ctrL)+'">'
+    +'<div class="bd-wf-pie-h"><div><div class="bd-bs-t">Invoiced by category</div><div class="bd-bs-s">'+_bdWfLbl(c.month)+' Recurly charges, before credits and refunds · hover a slice</div></div>'
+    +'<div class="bd-wf-pt" role="radiogroup" aria-label="Charge type">'+tog+'</div></div>'
+    +'<div class="bd-wf-pie-b"><div class="bd-bs-donut"><svg viewBox="0 0 200 200" role="img" aria-label="'+_bdEsc(gl)+' charges by category">'+paths+'</svg>'
+    +'<div class="bd-bs-ctr"><div class="bd-bs-cn">'+_bdEsc(ctr)+'</div><div class="bd-bs-cl">'+_bdEsc(ctrL)+'</div></div></div>'
+    +'<div class="bd-wf-leg"><div class="bd-wf-leg-g"><span>'+gl+'</span><b>'+f$(gt)+'</b><i>'+pc(gt,all)+' of all</i></div>'
+    +(leg||'<div class="bd-wf-leg-e">No '+gl.toLowerCase()+' charges in '+_bdWfLbl(c.month)+'.</div>')+'</div></div>'
     +'<div class="bd-bs-tip"></div></div>';
 }
 // W2's flagged brands (Alex, 2026-11-24): the brands in the grid that carry
@@ -1971,33 +2022,24 @@ function _bdWfRender(){
   });
   // Row 1: the brand counts, as dark cards with a coloured edge each (Alex,
   // 2026-11-24: "stand out more"). Row 2: last month's invoicing, and the pie.
-  var kpi=function(acc,l,v,s){return '<div class="bd-wf-kpi" style="--acc:'+acc+'"><div class="bd-wf-kpi-l">'+l+'</div><div class="bd-wf-kpi-v">'+v+'</div>'+(s?'<div class="bd-wf-kpi-s">'+s+'</div>':'')+'</div>';};
-  // Top row (Alex, 2026-11-30): Active, Pilot, Paused, Churned; # Invoiced Last Month, Paid
-  // and % Paid stack in row 2 between the Invoiced card and the category pie. The Brands and Possible abnormalities cards are gone (the flags stay
-  // in the filter bar).
-  //  # Invoiced Last Month = brands with a Recurly charge invoice dated that month that was
-  //    not fully credited back, failed ones included (worker bdWfRecurly lmn). One basis for
-  //    all three cards (Alex, 2026-11-30): # Invoiced -> Paid -> % Paid read straight down, and
-  //    the Invoiced card's "N brands billed" differs only by the fully-credited brands it names.
-  //    bill.com-only brands and months spread from an earlier prepaid invoice are not in it.
-  //  Paid = of those, brands whose invoices dated that month are all paid.
-  //  % Paid = Paid / # Invoiced.
-  var _rcW=wf.recurly&&!wf.recurly.error&&wf.recurly.byKey&&wf.recurly.lm===now?wf.recurly.byKey:null;
-  var invLM=_rcW?list.filter(function(b){var r=_rcW[b.k];return !!(r&&r.lmn);}):[];
-  var nPaid=0,nChk=0,nOpen=0,nFail=0;
-  invLM.forEach(function(b){var r=_rcW[b.k];nChk++;if(r.lmp>=r.lmn)nPaid++;else if(r.lmf)nFail++;else nOpen++;});
-  // These three sit stacked in row 2, between the Invoiced card and the category pie (Alex, 2026-11-30).
-  var paidStack='<div class="bd-wf-stack">'
-    +kpi('#72A4BF','# Invoiced '+_bdWfLbl(now),_rcW?invLM.length.toLocaleString():'\u2014',_rcW?'brands with a Recurly invoice dated '+_bdWfLbl(now)+', failed ones included':'Recurly could not be read'+(list.length!==all.length?' (filtered)':''))
-    +kpi('#14B8A6','Paid',_rcW?nPaid.toLocaleString():'\u2014',_rcW?'every '+_bdWfLbl(now)+' Recurly invoice paid'+(nOpen||nFail?' \u00b7 '+nOpen+' open, '+nFail+' failed':''):'Recurly could not be read')
-    +kpi('#0EA5E9','% Paid',_rcW&&nChk?(Math.round(nPaid/nChk*1000)/10)+'%':'\u2014',_rcW?nPaid.toLocaleString()+' of '+nChk.toLocaleString()+' invoiced brands':'')
-    +'</div>';
+  var kpi=function(acc,l,v,s,tip){return '<div class="bd-wf-kpi" style="--acc:'+acc+'"'+(tip?' title="'+_bdEsc(tip)+'"':'')+'><div class="bd-wf-kpi-l">'+l+'</div><div class="bd-wf-kpi-v">'+v+'</div>'+(s?'<div class="bd-wf-kpi-s">'+s+'</div>':'')+'</div>';};
+  // Active (Alex, 2026-12-09; this tab only): brands billing in Recurly today, from
+  // the Recurly copy (worker bdWfRecurly bl = subscriptions active and past any trial).
+  // A prepaid multi-month plan stays active between invoices, so it counts; so does a
+  // PAUSED subscription (ps, Alex 2026-12-09: "active card should include paused").
+  // Trials, future starts and onboarding sign-ups do not. Follows the filters. The
+  // card's Churn Status count stands in only when Recurly could not be read.
+  var _rcA=wf.recurly&&!wf.recurly.error&&wf.recurly.byKey?wf.recurly.byKey:null;
+  var nActRc=_rcA?list.filter(function(b){var r=_rcA[b.k];return !!(r&&(r.bl>0||r.ps));}).length:null;
+  // The # Invoiced / Paid / % Paid stack was removed (Alex, 2026-12-09).
   h+='<div class="bd-wf-kpis">'
-    +kpi('#22C55E','Active',nAct.toLocaleString(),stale?stale+' not invoiced in 2+ months':'')
-    +kpi('#8B5CF6','Pilot',nPil.toLocaleString(),'from their initiation-fee invoice')
-    +kpi('#F59E0B','Paused',nPa.toLocaleString(),'counted as churned')
-    +kpi('#EF4444','Churned',nCh.toLocaleString(),'dated by last invoice')+'</div>';
-  h+=_bdWfInvRow(wf,lastInv,now,list.length===all.length,paidStack);
+    +(nActRc!=null
+      ?kpi('#22C55E','Active',nActRc.toLocaleString(),'Billing or paused in Recurly today, prepaid multi-month plans included','Brands with a Recurly subscription that is active and past any trial, or paused. Trials, subscriptions starting later and onboarding sign-ups are not counted.')
+      :kpi('#22C55E','Active',nAct.toLocaleString(),'Recurly could not be read: brands whose Churn Status is Active'))
+    +kpi('#8B5CF6','Pilot',nPil.toLocaleString(),'Brands that paid a pilot initiation fee','Counted from their initiation-fee invoice, converted to a plan or not.')
+    +kpi('#F59E0B','Paused',nPa.toLocaleString(),'Churn Status Paused; Retention counts them as churned')
+    +kpi('#EF4444','Churned',nCh.toLocaleString(),'Stopped billing; churn month = last month invoiced')+'</div>';
+  h+=_bdWfInvRow(wf,lastInv,now,list.length===all.length);
   // One chip per rule: how many brands it flags under the other filters; a click filters to them.
   var flPool=_bdWfFilter(all,'flag',true),flCnt={},flAny=0;
   flPool.forEach(function(b){var seen={};(b._fl||[]).forEach(function(f){if(!seen[f.id]){seen[f.id]=1;flCnt[f.id]=(flCnt[f.id]||0)+1;}});if(b._fl&&b._fl.length)flAny++;});
@@ -2048,9 +2090,13 @@ function _bdWfRender(){
       +'<div class="bd-wf-ms-n">'+(w==='ever'?'From the card\u2019s product counts (a widget seen by 10+ people in a day, or marked live). ':'From daily widget views (10+ people in a day). ')+'Widget data starts '+_bdWfLbl((wg&&wg.from)||'2025-12')+'; brands churned before then drop out while a product is ticked.</div></div></details>';
   });
   bar+=row(BD_WF_FROWS[2]);
-  var anyF=Object.keys(_bdWfF).some(function(k){return !!_bdWfF[k];})||_bdWfW2Tier.length||!!_bdWfFm.from||!!_bdWfFm.to||_bdWfProd.ever.length||_bdWfProd.churn.length||_bdWfPil!=='incl'||!!_bdWfQ||!!_bdWfFlagF;
+  var anyF=Object.keys(_bdWfF).some(function(k){return !!_bdWfF[k];})||_bdWfW2Tier.length||!!_bdWfFm.from||!!_bdWfFm.to||_bdWfProd.ever.length||_bdWfProd.churn.length||_bdWfPil!=='incl'||_bdWfChg!=='all'||!!_bdWfQ||!!_bdWfFlagF;
   bar+=_bdWfSeg('Pilots',_bdWfPill(_bdWfPil,'incl','Included','pil','Pilot brands count from their Pilot Initiation Fee invoice')
     +_bdWfPill(_bdWfPil,'excl','Excluded','pil','Leave out pilot brands with no plan bill yet (Metabase’s Hide Pilot Initiation Fee)'));
+  var _chgOk=wf.charges&&!wf.charges.error&&wf.charges.byKey;
+  bar+=_bdWfSeg('Charges',_bdWfPillF(_bdWfChg,'all','All','bdWfSetChg','Every charge, as the Metabase question gives it')
+    +BD_WF_CHG_G.map(function(g){return _bdWfPillF(_bdWfChg,g[0],g[1],'bdWfSetChg',
+      _chgOk?{rec:'Plans, web traffic and ClinicianAI (the card amount less one-offs and pilot fees, so bill.com and credits land here)',one:'Clinician reviews, analyses and other one-off charges, from Recurly',pil:'Pilot initiation fees, from Recurly'}[g[0]]+'. All Brands table only.':'The charge split did not load; refresh to retry.');}).join(''));
   // Last row: First Month, a From / To range over every month from the earliest first
   // invoice to the latest; each option counts the brands first invoiced that month
   // under the other filters. Reset sits at the end of this row.
@@ -2073,8 +2119,13 @@ function _bdWfRender(){
   bar+='</div></div>';
   h+=bar+'</section>';
   // ── W1: every brand, month by month ──
-  var sorted=_bdWfSorted(list),shown=sorted.slice(0,_bdWfShow);
-  h+=head('W1','bd-sec-wf1','All Brands','One row per brand, the amount invoiced each month (Recurly + bill.com, after credits and refunds; a multi-month plan spread over the months it covers). '
+  var sorted=_bdWfSorted(_bdWfChgView(list,wf)),shown=sorted.slice(0,_bdWfShow);
+  var _chgL=_bdWfChg!=='all'&&wf.charges&&!wf.charges.error?BD_WF_GRP[_bdWfChg]:'';
+  h+=head('W1','bd-sec-wf1','All Brands'+(_chgL?' · '+_chgL+' charges':''),(_chgL
+    ?{Recurring:'Recurring charges per brand and month: the amount invoiced less one-off charges and pilot initiation fees, so bill.com, prepaid months spread over their term and credits stay here. ',
+      'One-off':'One-off charges per brand and month (clinician reviews, analyses, other), from Recurly as invoiced, fully credited lines left out. ',
+      Pilot:'Pilot initiation fees per brand and month, from Recurly as invoiced, fully credited lines left out. '}[_chgL]+'Brands with none are hidden; Charges: All shows every charge. '
+    :'One row per brand, the amount invoiced each month (Recurly + bill.com, after credits and refunds; a multi-month plan spread over the months it covers). ')
     +'Blank before the first invoice and after the churn month; the churn month (the last month invoiced) is outlined in red.');
   h+='<div class="tile" style="padding:14px 16px 12px"><div class="bd-wf-bar" style="margin:0 0 10px">'
     +'<input id="bd-wf-q" type="search" placeholder="Search brand, key or group" value="'+_bdEsc(_bdWfQ)+'" oninput="bdWfSearch(this)">'

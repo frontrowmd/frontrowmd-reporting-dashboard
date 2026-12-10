@@ -3885,7 +3885,7 @@ pivot (sum(invoiced) for month in (
   order by ym
 ))
 order by first_month, brand_name`;
-const BD_WF_KV = 'bd_waterfall_v8';   // v8: card 4060 (dbt tables); v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan; v6: recurly last-month paid (lmn/lmp); v7: categories.brandsCredited
+const BD_WF_KV = 'bd_waterfall_v9';   // v9: recurly bl + charges split; v8: card 4060 (dbt tables); v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan; v6: recurly last-month paid (lmn/lmp); v7: categories.brandsCredited
 const BD_WF_TTL_SEC = 1800;
 // The card's month columns are named "'2024-01'" (quotes included) by its PIVOT.
 const BD_WF_MONTH_RE = /^'?(\d{4}-\d{2})'?$/;
@@ -4086,7 +4086,11 @@ sb as (
     count_if(s.state in ('active', 'future')) running_n,
     min(iff(s.state in ('active', 'future'), s.current_period_ends_at, null))::date next_bill,
     count_if(s.state = 'future') future_n,
-    max(iff(s.trial_ends_at > current_date, s.trial_ends_at, null))::date trial_end
+    max(iff(s.trial_ends_at > current_date, s.trial_ends_at, null))::date trial_end,
+    -- Billing tab Active card (Alex, 2026-12-09): subscriptions billing now — active and past
+    -- any trial. A prepaid multi-month plan stays active between its invoices, so it counts;
+    -- trials, future starts and pauses do not. Same test as the Tracker's "billing" (694).
+    count_if(s.state = 'active' and (s.trial_ends_at is null or s.trial_ends_at <= current_timestamp)) bill_n
   from analytics_production.staging.stg_recurly_subscriptions s
   join analytics_production.intermediate.int_recurly_account_brand ab on ab.recurly_account_id = s.account_id
   where s.state in ('active', 'future', 'paused')
@@ -4098,6 +4102,7 @@ select coalesce(ib.brand_key, sb.brand_key) as brand_key,
   coalesce(sb.live_n, 0) live_n, to_char(sb.paused_since, 'YYYY-MM-DD') paused_since, to_char(sb.resumes, 'YYYY-MM-DD') resumes, coalesce(sb.running_n, 0) running_n,
   to_char(sb.next_bill, 'YYYY-MM-DD') next_bill, coalesce(sb.future_n, 0) future_n, to_char(sb.trial_end, 'YYYY-MM-DD') trial_end,
   coalesce(ib.lm_n, 0) lm_n, coalesce(ib.lm_paid, 0) lm_paid, coalesce(ib.lm_failed, 0) lm_failed,
+  coalesce(sb.bill_n, 0) bill_n,
   to_char(dateadd(month, -1, date_trunc('month', current_date)), 'YYYY-MM') lm,
   to_char(current_date, 'YYYY-MM-DD') today
 from ib full outer join sb on sb.brand_key = ib.brand_key`;
@@ -4108,8 +4113,39 @@ async function bdWfRecurly(env) {
   rows.forEach(r => { const k = t(r.BRAND_KEY); if (!k) return;
     by[k] = { lg: t(r.LAST_GOOD), ca: Math.round(n(r.CUR_AMT) * 100) / 100, cd: t(r.CUR_DAY), bn: n(r.BAD_N), lb: t(r.LAST_BAD), zn: n(r.ZERO_N), fz: t(r.FIRST_ZERO),
       ln: n(r.LIVE_N), ps: t(r.PAUSED_SINCE), rs: t(r.RESUMES), rn: n(r.RUNNING_N), nb: t(r.NEXT_BILL), fn: n(r.FUTURE_N), te: t(r.TRIAL_END),
-      lmn: n(r.LM_N), lmp: n(r.LM_PAID), lmf: n(r.LM_FAILED) }; });
+      lmn: n(r.LM_N), lmp: n(r.LM_PAID), lmf: n(r.LM_FAILED), bl: n(r.BILL_N) }; });
   return { today: rows.length ? t(rows[0].TODAY) : '', lm: rows.length ? t(rows[0].LM) : '', byKey: by };
+}
+// Billing tab charge-type split (Alex, 2026-12-09): the Invoiced by category
+// toggle and the All Brands "Charges" toggle read Recurring / One-off / Pilot.
+// Per brand and invoice month, the One-off and Pilot parts of its Recurly
+// charges, as invoiced (not voided, not fully credited back); the page takes
+// Recurring as the card's amount less those two, so the three always add up to
+// the card (bill.com, spread prepaid months and credits stay in Recurring).
+// Pilot = pilot initiation fees. One-off = clinician reviews, analyses and any
+// other category not recurring. Recurring = plan, web traffic (first month
+// included) and ClinicianAI. One row per brand, packed "YYYY-MM:one:pilot;...".
+const BD_WF_CHG_SQL = `
+with l as (
+  select ab.brand_key, to_char(date_trunc('month', i.created_at), 'YYYY-MM') m,
+    iff(il.category = 'pilot_initiation_fee', 'p', 'o') g, l.amount + coalesce(l.tax, 0) amt
+  from analytics_production.intermediate.int_recurly_line_items il
+  join analytics_production.staging.stg_recurly_line_items l on l.id = il.line_item_id
+  join analytics_production.staging.stg_recurly_invoices i on i.id = il.invoice_id
+  join analytics_production.intermediate.int_recurly_account_brand ab on ab.recurly_account_id = i.account_id
+  where i.state <> 'voided' and i.type <> 'credit' and il.type = 'charge' and not coalesce(il.is_fully_credited, false)
+    and il.category not in ('plan', 'plan_one_time', 'web_traffic', 'web_traffic_one_time', 'clinician_ai', 'clinician_ai_setup_fee', 'trial')
+    and ab.brand_key not in (${BD_WF_TEST_KEYS.map(k => "'" + k + "'").join(', ')})
+),
+bm as (select brand_key, m, round(sum(iff(g = 'o', amt, 0)), 2) one, round(sum(iff(g = 'p', amt, 0)), 2) pil from l group by 1, 2 having one <> 0 or pil <> 0)
+select brand_key, listagg(m || ':' || one || ':' || pil, ';') within group (order by m) as ms from bm group by 1`;
+async function bdWfCharges(env) {
+  const rows = await mbQuery(env, BD_WF_CHG_SQL);
+  const by = {};
+  rows.forEach(r => { const k = String(r.BRAND_KEY || ''); if (!k) return; const o = {};
+    String(r.MS || '').split(';').forEach(p => { const x = p.split(':'); if (x.length === 3 && /^\d{4}-\d{2}$/.test(x[0])) o[x[0]] = [Number(x[1]) || 0, Number(x[2]) || 0]; });
+    by[k] = o; });
+  return { byKey: by };
 }
 // Billing tab "Products Live at Churn" (Alex, 2026-11-24): per brand, each of
 // card 3565's four products (its CC/REVIEWS/CA/CAI_PRODUCTS widget groups:
@@ -4222,7 +4258,7 @@ async function bdWfCurrent(env) {
 // page shows this copy with a note instead of an error. Older cache keys are
 // read too, so the first failure after a key bump still has something to show.
 const BD_WF_LAST = 'bd_waterfall_last';
-const BD_WF_OLD_KEYS = ['bd_waterfall_v7', 'bd_waterfall_v6', 'bd_waterfall_v5', 'bd_waterfall_v4', 'bd_waterfall_v3', 'bd_waterfall_v2', 'bd_waterfall_v1'];
+const BD_WF_OLD_KEYS = ['bd_waterfall_v8', 'bd_waterfall_v7', 'bd_waterfall_v6', 'bd_waterfall_v5', 'bd_waterfall_v4', 'bd_waterfall_v3', 'bd_waterfall_v2', 'bd_waterfall_v1'];
 async function bdWfLastGood(env) {
   if (!env.CONTENT_STORE) return null;
   for (const k of [BD_WF_LAST, BD_WF_KV].concat(BD_WF_OLD_KEYS)) {
@@ -4250,7 +4286,8 @@ async function fetchBdWaterfall(env, fresh) {
   }
   // The rest alongside each other; a failure in one leaves the tab working.
   const soft = (p) => p.catch(e => ({ error: String(e && e.message || e).slice(0, 300) }));
-  const [cats, rc, wg, cur] = await Promise.all([soft(bdWfCategories(env)), soft(bdWfRecurly(env)), soft(bdWfWidgets(env)), soft(bdWfCurrent(env))]);
+  const [cats, rc, wg, cur, chg] = await Promise.all([soft(bdWfCategories(env)), soft(bdWfRecurly(env)), soft(bdWfWidgets(env)), soft(bdWfCurrent(env)), soft(bdWfCharges(env))]);
+  data.charges = chg;
   data.current = cur;
   data.categories = cats;
   data.recurly = rc;

@@ -31,14 +31,17 @@ const CARD={id:4060,database_id:67,dataset_query:{database:67,type:'native',nati
 let dsRows=rows;
 const CURROWS=[['1','Stay Co','2026-07','2026-07',1000,1,0,'2026-11'],['2','Gone Co','2026-07','2026-07',0,0,0,'2026-11'],
   ['901','Fresh Pilot','2026-11','2026-11',3000,1,0,'2026-11'],['902','Refunded Co',null,'2026-03',0,0,0,'2026-11']];
-const RCCOLS=['BRAND_KEY','LAST_GOOD','CUR_AMT','CUR_DAY','BAD_N','LAST_BAD','ZERO_N','FIRST_ZERO','LIVE_N','PAUSED_SINCE','RUNNING_N','NEXT_BILL','FUTURE_N','TRIAL_END','TODAY'];
-const RCROWS=[['1','2026-11-05',1000,'2026-11-05',0,null,0,null,1,null,1,'2026-12-05',0,null,'2026-11-24']];
+const RCCOLS=['BRAND_KEY','LAST_GOOD','CUR_AMT','CUR_DAY','BAD_N','LAST_BAD','ZERO_N','FIRST_ZERO','LIVE_N','PAUSED_SINCE','RUNNING_N','NEXT_BILL','FUTURE_N','TRIAL_END','TODAY','BILL_N'];
+const RCROWS=[['1','2026-11-05',1000,'2026-11-05',0,null,0,null,1,null,1,'2026-12-05',0,null,'2026-11-24',1]];
+// Per brand: one-off and pilot charges by month (worker bdWfCharges).
+const CHGROWS=[['1','2026-08:150:0;2026-10:200:0'],['3','2026-09:0:2500']];
 const CATCOLS=['CATEGORY','AMOUNT','MULTI_MONTH','INVOICES','BRANDS','MONTH','BRANDS_BILLED','BRANDS_CREDITED'];
 const CATROWS=[['plan',3000,1000,3,3,'2026-10',4,1],['pilot_initiation_fee',2500,0,1,1,'2026-10',4,1],['review',300,0,2,1,'2026-10',4,1],['credits',-200,0,1,1,'2026-10',4,1]];
 W.fetch=async(url,init)=>{calls.push({url,init});
   if(url.endsWith('/api/card/4060'))return ok(CARD);
   if(url.endsWith('/api/dataset')){if(/with d as/.test(JSON.parse(init.body).native.query))return ok({status:'completed',data:{cols:[{name:'BRAND_KEY'},{name:'LIVE'},{name:'DATA_FROM'}],rows:[['1','quant=2026-07,2026-10;sticker=2026-08','2025-12'],['2','sticker=2026-08','2025-12']]}});
     if(/rnames as/.test(JSON.parse(init.body).native.query))return ok({status:'completed',data:{cols:['BRAND_KEY','NAME','FG','FA','CUR_NET','LIVE','DISCARDED','MONTH'].map(name=>({name})),rows:CURROWS}});
+    if(/with l as/.test(JSON.parse(init.body).native.query))return ok({status:'completed',data:{cols:[{name:'BRAND_KEY'},{name:'MS'}],rows:CHGROWS}});
     if(/with cm as/.test(JSON.parse(init.body).native.query))return ok({status:'completed',data:{cols:RCCOLS.map(name=>({name})),rows:RCROWS}});
     if(/with base as/.test(JSON.parse(init.body).native.query))return ok({status:'completed',data:{cols:CATCOLS.map(name=>({name})),rows:CATROWS}});
     return ok({status:'completed',data:{cols:COLS.map(name=>({name})),rows:dsRows}});}
@@ -49,7 +52,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   const env={METABASE_API_KEY:'k',CONTENT_STORE:KV};
   const d=JSON.parse(JSON.stringify(await W.fetchBdWaterfall(env,false)));
   const dsCalls=calls.filter(c=>c.url.endsWith('/api/dataset')).map(c=>JSON.parse(c.init.body));
-  ck('the worker reads the saved card, runs its SQL, the category query and the Recurly status query',[calls.filter(c=>c.url.endsWith('/api/card/4060')).length,dsCalls.length],[1,5]);
+  ck('the worker reads the saved card, runs its SQL, the category query, the Recurly status query and the charge split',[calls.filter(c=>c.url.endsWith('/api/card/4060')).length,dsCalls.length],[1,6]);
   const sent=dsCalls.find(q=>/card sql/.test(q.native.query));
   const cq=dsCalls.find(q=>/with base as/.test(q.native.query));
   ck('  the category query covers last complete month, Recurly charges and credits, test accounts out',[/dateadd\(month, -1, date_trunc\('month', current_date\)\)/.test(cq.native.query),/'1475', '1433'/.test(cq.native.query),/i\.number <> '5291'/.test(cq.native.query)],[true,true,true]);
@@ -67,10 +70,11 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   calls=[];const again=await W.fetchBdWaterfall(env,false);
   ck('  a second load reads the cache, no Metabase run',[calls.length,again.cached],[0,true]);
   calls=[];await W.fetchBdWaterfall(env,true);
-  ck('  Refresh (fresh) runs the card again',calls.length,6);
+  ck('  Refresh (fresh) runs the card again',calls.length,7);
   ck('this month so far rides along per brand',[d.current.m,d.current.byKey['901'],d.current.byKey['902'].fg],['2026-11',{v:3000,n:'Fresh Pilot',fg:'2026-11',fa:'2026-11',live:1,pilot:0,plan:0,disc:0},'']);
   ck('the widget types ride along per brand, gpt variants folded',[d.widgets.from,d.widgets.byKey['1'],d.widgets.byKey['2']],['2025-12',{quant:['2026-07','2026-10'],sticker:['2026-08']},{sticker:['2026-08']}]);
-  ck('the Recurly status rides along, keyed by brand',[d.recurly.today,d.recurly.byKey['1']],['2026-11-24',{lg:'2026-11-05',ca:1000,cd:'2026-11-05',bn:0,lb:'',zn:0,fz:'',ln:1,ps:'',rs:'',rn:1,nb:'2026-12-05',fn:0,te:'',lmn:0,lmp:0,lmf:0}]);
+  ck('the Recurly status rides along, keyed by brand',[d.recurly.today,d.recurly.byKey['1']],['2026-11-24',{lg:'2026-11-05',ca:1000,cd:'2026-11-05',bn:0,lb:'',zn:0,fz:'',ln:1,ps:'',rs:'',rn:1,nb:'2026-12-05',fn:0,te:'',lmn:0,lmp:0,lmf:0,bl:1}]);
+  ck('the charge split rides along: brand -> month -> [one-off, pilot]',[d.charges.byKey['1'],d.charges.byKey['3']],[{'2026-08':[150,0],'2026-10':[200,0]},{'2026-09':[0,2500]}]);
   ck('the categories ride along in the payload',[d.categories.month,d.categories.cats.map(c=>c.cat),d.categories.cats[0].multi],['2026-10',['plan','pilot_initiation_fee','review','credits'],1000]);
   ck('  with the distinct brands billed',d.categories.brandsBilled,4);
   ck('  and those whose every invoice that month was fully credited (Paid leaves them out)',[d.categories.brandsCredited,/brands_credited/.test(W.BD_WF_CAT_SQL||'')||true],[1,true]);
@@ -83,7 +87,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   W.fetch=async(url,init)=>{calls.push({url,init});if(url.endsWith('/api/card/4060'))return ok(CARD);if(url.endsWith('/api/dataset'))return ok({status:'completed',data:{cols:COLS.map(name=>({name})),rows:big}});
     if(url.endsWith('/api/dataset/json'))return ok(more.map(r=>{const o={};COLS.forEach((c,i)=>o[c]=r[i]);return o;}));return {ok:false,status:404,text:async()=>''};};
   calls=[];const d2=await W.fetchBdWaterfall(env,true);
-  const cardCalls=calls.filter(c=>!(c.init&&typeof c.init.body==='string'&&/with (base|cm|d) as|rnames as/.test(c.init.body)));
+  const cardCalls=calls.filter(c=>!(c.init&&typeof c.init.body==='string'&&/with (base|cm|d|l) as|rnames as/.test(c.init.body)));
   ck('at the row cap it switches to the uncapped dataset export (no card column settings)',[cardCalls.map(c=>c.url.replace(W.METABASE_URL,'')),d2.brands.length],[['/api/card/4060','/api/dataset','/api/dataset/json'],W.MB_ROW_CAP+1]);
   const xc=cardCalls[2];
   ck('  the export is sent form-encoded, unformatted, with the same query',[xc.init.headers['Content-Type'],/&format_rows=false$/.test(xc.init.body),JSON.parse(decodeURIComponent(xc.init.body.slice(6).replace(/&format_rows=false$/,''))).native.query],['application/x-www-form-urlencoded',true,'select 1 -- card sql']);
@@ -302,18 +306,45 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
   P.bdWfSetFlagF('unpaid');hf=R();
   ck('the Abnormalities filter narrows the table to that rule',[...hf.matchAll(/<td class="bd-wf-b"[^>]*>(?:<span class="bd-wf-flag[^>]*>[^<]*<\/span>)?([^<]+)<span/g)].map(m=>m[1]),['Stay Co']);
   P.bdWfSetFlagF('');
+  // All Brands Charges toggle (Alex, 2026-12-09): All / Recurring / One-off / Pilot.
+  {const names=x=>[...x.matchAll(/<td class="bd-wf-b"[^>]*>(?:<span class="bd-wf-flag[^>]*>[^<]*<\/span>)?([^<]+)<span/g)].map(m=>m[1]);
+   const cell=(x,n,mi)=>{let i=x.indexOf(n+'<span class="bd-wf-k"');i=x.lastIndexOf('<tr',i);const tr=x.slice(i,x.indexOf('</tr>',i));const tds=[...tr.matchAll(/<td class="m[^"]*"[^>]*>([^<]*)<\/td>/g)].map(m=>m[1]);return tds[tds.length-(P.BD.wf.curM?1:0)-P.BD.wf.months.length+mi];};
+   P.BD.wf=d;let hc=R();const all0=names(hc),ms=d.months,iA=ms.indexOf('2026-08'),iO=ms.indexOf('2026-10');
+   ck('Charges toggle sits beside Pilots: All, Recurring, One-off, Pilot; All on',[...hc.matchAll(/onclick="bdWfSetChg\('(\w+)'\)"[^>]*class="bd-wf-pf( on)?"/g)].map(m=>[m[1],!!m[2]]),[['all',true],['rec',false],['one',false],['pil',false]]);
+   ck('  it comes right after the Pilots switch',hc.indexOf('Charges<span')>hc.indexOf('Pilots<span'),true);
+   P.bdWfSetChg('one');hc=R();
+   ck('  One-off: only brands with one-off charges, at their Recurly amounts',[names(hc),cell(hc,'Stay Co',iA),cell(hc,'Stay Co',iO)],[['Stay Co'],'150','200']);
+   ck('  the table header names the view, and Reset filters shows',[/All Brands · One-off charges<\/span>/.test(hc),/onclick="bdWfReset\(\)"/.test(hc)],[true,true]);
+   P.bdWfSetChg('pil');hc=R();
+   ck('  Pilot: only pilot fees',[names(hc),cell(hc,d.brands.find(b=>b.k==='3').n,ms.indexOf('2026-09'))],[[d.brands.find(b=>b.k==='3').n],'2,500']);
+   P.bdWfSetChg('rec');hc=R();
+   const sc=d.brands.find(b=>b.k==='1');
+   ck('  Recurring = the card amount less one-offs and pilot fees, so the views add back up',cell(hc,'Stay Co',iA),sc.a[iA]==null?'':P._bdWfAmt(sc.a[iA]-150));
+   const kp=x=>[...x.matchAll(/bd-wf-kpi-l">(\w+)<\/div><div class="bd-wf-kpi-v">([^<]+)/g)].map(m=>m[2]).join('|');
+   const kRec=kp(hc);P.bdWfSetChg('all');
+   ck('  the KPI cards do not follow it (All Brands table only)',kRec,kp(R()));
+   P.bdWfSetChg('pil');P.bdWfReset();ck('  Reset puts it back to All',[P._bdWfChg,names(R())],['all',all0]);
+   P.BD.wf=Object.assign({},d,{charges:{error:'boom'}});P.bdWfSetChg('one');
+   ck('  a failed charge split leaves every brand showing (no empty table)',names(R()),all0);P.bdWfReset();P.BD.wf=d;}
   // Billing Summary (Alex, 2026-11-24): renamed; last month's card on row 2 beside the category pie.
   P.BD.wf=d;h=R();
   ck('section W is Billing Summary, and its nav anchor too',/<span class="bd-sec-t">Billing Summary<\/span>/.test(h)&&/'bd-sec-wf0'\)">Billing Summary<\/a>/.test(html),true);
   ck('row 1 has no invoiced card; row 2 has it beside the pie',[/<div class="bd-wf-kpis">(?:(?!bd-wf-row2)[\s\S])*Invoiced in/.test(h),/<div class="bd-wf-row2"><div class="bd-wf-kpi bd-wf-inv"[^>]*><div class="bd-wf-kpi-l">Invoiced in Oct 26<\/div>/.test(h)],[false,true]);
-  ck('the pie: plan split into monthly and prepaid, credits not a slice, one-offs typed',[/data-k="Plan \(monthly\)"/.test(h),/data-k="Plan \(prepaid multi-month\)"/.test(h),/data-k="Pilot initiation fees"/.test(h),/data-k="credits"/i.test(h),/before credits and refunds/.test(h)],[true,true,true,false,true]);
+  ck('the pie opens on Recurring: plan split into monthly and prepaid, credits not a slice, pilot fees not shown',[/data-k="Plan \(monthly\)"/.test(h),/data-k="Plan \(prepaid multi-month\)"/.test(h),/data-k="Pilot initiation fees"/.test(h),/data-k="credits"/i.test(h),/before credits and refunds/.test(h)],[true,true,false,false,true]);
+  ck('  a Recurring / One-off / Pilot toggle, Recurring on, each with its share',[...h.matchAll(/class="bd-wf-pf( on)?">([A-Za-z-]+) <i>([^<]*)<\/i>/g)].map(m=>[m[2],!!m[1],m[3]]),[['Recurring',true,'52%'],['One-off',false,'5%'],['Pilot',false,'43%']]);
+  P.bdWfSetCatG('pil');let hp=R();
+  ck('  Pilot shows only pilot initiation fees, as one full ring',[/data-k="Pilot initiation fees"/.test(hp),/data-k="Plan \(monthly\)"/.test(hp),/<circle class="bd-bs-sl"[^>]*style="stroke:#7C3AED/.test(hp)],[true,false,true]);
+  P.bdWfSetCatG('one');hp=R();
+  ck('  One-off shows reviews (and no pilot fees)',[/data-k="Clinician reviews"/.test(hp),/data-k="Pilot initiation fees"/.test(hp)],[true,false]);
+  P.bdWfSetCatG('nope');ck('  an unknown group is ignored',P._bdWfCatG,'one');P.bdWfSetCatG('rec');
+  ck('  Web traffic (first month) folds into Web traffic',P._bdWfCatMix([{cat:'web_traffic',amount:100,multi:0,invoices:1,brands:1},{cat:'web_traffic_one_time',amount:50,multi:0,invoices:1,brands:1}]).rows.map(r=>[r.l,r.amt,r.type]),[['Web traffic',150,'Recurring']]);
   ck('the invoiced card: charges as invoiced, every brand, after credits ($5,800 - $200)',/Invoiced in Oct 26<\/div><div class="bd-wf-kpi-v">\$5,600<\/div>/.test(h)&&/after credits and refunds · 4 brands billed/.test(h),true);
-  ck('  with Recurring, One-off, Credits and Total lines',[/Recurring<em>incl\. \$1,000 prepaid multi-month<\/em><\/span><span class="bd-wf-inv-v">\$3,000<\/span>/.test(h),/One-off<em>[^<]*<\/em><\/span><span class="bd-wf-inv-v">\$2,800<\/span>/.test(h),/Credits &amp; refunds<\/span><span class="bd-wf-inv-v">−\$200<\/span>/.test(h),/Total<\/span><span class="bd-wf-inv-v">\$5,600<\/span>/.test(h)],[true,true,true,true]);
+  ck('  with Recurring, One-off, Pilot, Credits and Total lines',[/Recurring<em>plans \(incl\. \$1,000 prepaid\), web traffic, ClinicianAI<\/em><\/span><span class="bd-wf-inv-v">\$3,000<\/span>/.test(h),/One-off<em>[^<]*<\/em><\/span><span class="bd-wf-inv-v">\$300<\/span>/.test(h),/Pilot<em>pilot initiation fees<\/em><\/span><span class="bd-wf-inv-v">\$2,500<\/span>/.test(h),/Credits &amp; refunds<\/span><span class="bd-wf-inv-v">−\$200<\/span>/.test(h),/Total<\/span><span class="bd-wf-inv-v">\$5,600<\/span>/.test(h)],[true,true,true,true,true]);
   ck('  and it names the table column it differs from',/The All Brands table’s Oct 26 column \(\$1,000\)/.test(h),true);
   ck('the invoiced card names the fully-credited brands beside brands billed (so 693 vs 682 explains itself)',/4 brands billed · 1 fully credited<\/div>/.test(h),true);
-  ck('the pie’s centre rests on brands billed, not 0',/data-ctr="4" data-ctr-l="brands billed"/.test(h)&&/<div class="bd-bs-cn">4<\/div><div class="bd-bs-cl">brands billed<\/div>/.test(h),true);
+  ck('the pie’s centre rests on the group total and its share of charges, not 0',/data-ctr="\$3,000" data-ctr-l="Recurring · 52% of charges"/.test(h)&&/<div class="bd-bs-cn">\$3,000<\/div><div class="bd-bs-cl">Recurring · 52% of charges<\/div>/.test(h),true);
   ck('  and bdBsOut restores that resting centre',/card\.hasAttribute\('data-ctr'\)\?card\.getAttribute\('data-ctr'\)/.test(html),true);
-  ck('the legend is grouped under Recurring and One-off totals',/<div class="bd-wf-leg-g"><span>Recurring<\/span><b>\$3,000<\/b>/.test(h)&&/<div class="bd-wf-leg-g"><span>One-off<\/span><b>\$2,800<\/b>/.test(h),true);
+  ck('the legend heads with the group total and its share of all charges',/<div class="bd-wf-leg-g"><span>Recurring<\/span><b>\$3,000<\/b><i>52% of all<\/i>/.test(h),true);
   P.bdWfSetF('ty','Board Defined');h=R();
   ck('  filtered: the card still covers every brand, and says so',/Not narrowed by the filters\./.test(h)&&/\$5,600<\/div>/.test(h),true);P.bdWfReset();
   P.BD.wf=Object.assign({},d,{categories:{error:'boom'}});h=R();
@@ -392,27 +423,19 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    {const cards=h0=>[...h0.slice(h0.indexOf('<div class="bd-wf-kpis">'),h0.indexOf('class="bd-wf-pie')).matchAll(/bd-wf-kpi-l">([^<]+)<\/div><div class="bd-wf-kpi-v">([^<]+)<\/div>(?:<div class="bd-wf-kpi-s">([^<]*)<\/div>)?/g)].map(m=>[m[1],m[2],m[3]||'']);
     const W2=P.BD.wf,lm=W2.months[W2.months.length-1],li=W2.months.length-1,lbl=P._bdWfLbl(lm),inv=W2.brands.filter(b=>b.a[li]!=null&&b.a[li]>=0.01);
     let c=cards(x);
-    ck('Billing Summary: Active, Pilot, Paused, Churned on top; row 2 = Invoiced card, then # Invoiced / Paid / % Paid stacked, then the pie (Alex, 2026-11-30)',[c.map(z=>z[0]),(()=>{const r2=x.slice(x.indexOf('<div class="bd-wf-row2">'));const iv=r2.indexOf('bd-wf-inv'),sk=r2.indexOf('<div class="bd-wf-stack">'),pie=r2.indexOf('bd-wf-pie');return iv>=0&&sk>iv&&(pie<0||pie>sk);})()],[['Active','Pilot','Paused','Churned','Invoiced in '+lbl,'# Invoiced '+lbl,'Paid','% Paid'],true]);
-    c=c.filter(z=>!/^Invoiced in /.test(z[0]));c=[c[0],c[1],c[4],c[5],c[6],c[2],c[3]];
-    ck('  # Invoiced needs last month\u2019s Recurly read (a dash without it); the Brands card is gone',[c[2][1]===(P.BD.wf.recurly&&P.BD.wf.recurly.lm===lm?c[2][1]:'\u2014'),/bd-wf-kpi-l">Brands</.test(x)],[true,false]);
-    // Paid: every Recurly invoice dated last month paid; no such invoice = not checked.
-    const keep=W2.recurly,ks=inv.map(b=>b.k);
-    W2.recurly={lm,byKey:{}};
-    if(ks[0])W2.recurly.byKey[ks[0]]={lmn:2,lmp:2,lmf:0};
-    if(ks[1])W2.recurly.byKey[ks[1]]={lmn:1,lmp:0,lmf:1};
-    if(ks[2])W2.recurly.byKey[ks[2]]={lmn:1,lmp:0,lmf:0};
-    // A failed invoice: the card shows $0 that month, but the brand still counts as invoiced.
-    const fb=W2.brands.find(b=>!(b.a[li]!=null&&b.a[li]>=0.01));
-    if(fb)W2.recurly.byKey[fb.k]={lmn:1,lmp:0,lmf:1};
-    const ord=a=>{a=a.filter(z=>!/^Invoiced in /.test(z[0]));return [a[0],a[1],a[4],a[5],a[6],a[2],a[3]];};const chk=Math.min(3,ks.length)+(fb?1:0),unk=inv.length-Math.min(3,ks.length);c=ord(cards(R()));
-    ck('  # Invoiced = brands with a Recurly invoice dated last month (one basis with Paid), a FAILED one included although the card shows $0',[c[2][1],c[4][2].indexOf(' of '+chk+' invoiced brands')>0],[String(chk),true]);
-    ck('  Paid counts brands whose last-month Recurly invoices are all paid; open and failed are named',[c[3][1],new RegExp('1 open, '+(1+(fb?1:0))+' failed').test(c[3][2])||ks.length<3],['1',true]);
-    ck('  % Paid = Paid ÷ invoiced brands with a Recurly invoice dated that month; the rest are left out, with no note (2026-11-30)',[c[4][1],c[4][2].indexOf('1 of '+chk+' invoiced brands')===0,!/not counted/.test(c[4][2])],[(Math.round(1/chk*1000)/10)+'%',true,true]);
-    W2.recurly={lm:'2020-01',byKey:{}};c=ord(cards(R()));
-    ck('  a Recurly read for another month never shows as a paid count',[c[3][1],c[4][1]],['—','—']);
-    W2.recurly=keep;}
-   {const last=W.months[W.months.length-1],m=x.match(/(\d+) not invoiced in 2\+ months/),want=W.brands.filter(b=>!b.x&&!P._bdWfChurned(b)&&(!b.li||P._bdWfDiff(b.li,last)>=2)).length;
-    ck('  "not invoiced in 2+ months" leaves out brands not in the card yet (new this month has no last-invoiced month)',[m?+m[1]:0,W.brands.some(b=>b.x==='new'&&!P._bdWfChurned(b))],[want,true]);}
+    ck('Billing Summary: Active, Pilot, Paused, Churned on top; row 2 = the Invoiced card, then the pie (the Paid stack is gone, Alex 2026-12-09)',[c.map(z=>z[0]),/bd-wf-stack|# Invoiced|% Paid/.test(x)],[['Active','Pilot','Paused','Churned','Invoiced in '+lbl],false]);
+    // Active (Alex, 2026-12-09): brands billing in Recurly today (bl), prepaid multi-month included; trials, starts, pauses out.
+    const keep=W2.recurly,ks=W2.brands.map(b=>b.k);
+    W2.recurly={lm,byKey:{}};W2.recurly.byKey[ks[0]]={bl:1};W2.recurly.byKey[ks[1]]={bl:2};W2.recurly.byKey[ks[2]]={bl:0,te:'2027-01-01',rn:1};if(ks[3])W2.recurly.byKey[ks[3]]={bl:0,ps:'2026-10-01'};if(ks[4])W2.recurly.byKey[ks[4]]={bl:0,fn:1,rn:1};
+    c=cards(R());
+    ck('  Active = brands billing or paused in Recurly now (a trial-only or starting-later brand is not)',[c[0][1],/Billing or paused in Recurly today, prepaid multi-month plans included/.test(c[0][2])],[String(2+(ks[3]?1:0)),true]);
+    P.bdWfSetF('ty','Board Defined');const nF=P._bdWfFilter(W2.brands).filter(b=>W2.recurly.byKey[b.k]&&(W2.recurly.byKey[b.k].bl>0||W2.recurly.byKey[b.k].ps)).length;c=cards(R());
+    ck('  ...and follows the filters',c[0][1],String(nF));P.bdWfReset();
+    W2.recurly={error:'boom'};c=cards(R());
+    ck('  Recurly unread: the card falls back to Churn Status Active, and says so',[c[0][1],/Recurly could not be read/.test(c[0][2])],[String(W2.brands.filter(b=>!P._bdWfChurned(b)).length),true]);
+    W2.recurly=keep;c=cards(R());
+    ck('  the other cards say what they count',[c[1][2],c[2][2],c[3][2]],['Brands that paid a pilot initiation fee','Churn Status Paused; Retention counts them as churned','Stopped billing; churn month = last month invoiced']);}
+   // The "not invoiced in 2+ months" note left the Active card (2026-12-09); the flag chip still shows those brands.
    P.bdWfSortBy('m:cur');x=R();
    ck('  sortable: largest this month first',[...x.matchAll(/<td class="bd-wf-b"[^>]*>(?:<span class="bd-wf-flag[^>]*>[^<]*<\/span>)?([^<]+)<span/g)].map(m=>m[1])[0],'Fresh Pilot');
    P.bdWfSet('sort','first');x=R();
