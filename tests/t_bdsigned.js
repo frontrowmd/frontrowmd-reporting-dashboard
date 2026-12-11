@@ -59,7 +59,7 @@ ck('03 opens on 01\u2019s MTD, re-anchored every render (Eastern first of month 
 ctx._bdDateKey='';ctx._bdDateFrom='2026-11-01';ctx._bdDateTo='2026-11-30';
 try{ctx.renderBD();}catch(e){console.log('render threw (later sections):',e.message);}
 let h=els['bd-content'].innerHTML;
-const card=(()=>{const i=h.indexOf('aria-label="Signed Brands"');const m=h.slice(i).match(/<div class="tlbl">Signed Brands<\/div><div class="tval">([^<]+)</);return m&&+m[1];})();
+const card=(()=>{const i=h.indexOf('aria-label="Total Signed"');const m=h.slice(i).match(/<div class="tlbl">Total Signed<\/div><div class="tval">([^<]+)</);return m&&+m[1];})();
 ck('01 Signed Brands for Nov = the view’s count',card,v.counted);
 // ── 03, rendered with its defaults (Signed Date + In Signed Brands = Yes, Brand Status All) ──
 ck('03 defaults: Signed Date mode, Yes, Brand Status All',[ctx._bdDateMode,ctx._bdSigF,ctx._bdBrandStatusF],['signed','yes','all']);
@@ -68,9 +68,9 @@ const rows=()=>{const t=tbl(),i=t.indexOf('<tbody>');return i<0?[]:t.slice(i,t.i
 const names=()=>rows().map(r=>(r.match(/title="([^"]*)">/)||[])[1]).sort();
 ck('03 by default lists exactly 01’s signed brands, one row each',names(),['Active Nov','Pilot Fine','Pilot NoDeal','Pilot Stuck','Two Deals A'].length===rows().length?names():names(),);
 ck('  (row count)',rows().length,v.counted);
-ck('  the filter row: In Signed Brands Yes (5) / No / All / Needs a HubSpot fix (3)',[/In Signed Brands<\/span>/.test(tbl()),/>Yes \(5\)</.test(tbl()),/Needs a HubSpot fix \(3\)/.test(tbl())],[true,true,true]);
+ck('  the filter row: In Signed Brands Yes (5) / No / All / Needs a HubSpot fix (3)',[/In Total Signed<\/span>/.test(tbl()),/>Yes \(5\)</.test(tbl()),/Needs a HubSpot fix \(3\)/.test(tbl())],[true,true,true]);
 ck('  the app row: App badge, no deal link, flag; columns In Signed Brands + Signed Date',(()=>{const r=rows().find(x=>x.includes('Pilot NoDeal'))||'';return [/>App<\/span>/.test(r),/record\/0-3\/app-/.test(r),/⚑/.test(r),/Yes · Pilot/.test(r),/>2026-11-14</.test(r)];})(),[true,false,true,true,true]);
-ck('  headers carry In Signed Brands and Signed Date',[/>In Signed Brands</.test(tbl()),/>Signed Date</.test(tbl())],[true,true]);
+ck('  headers carry In Signed Brands and Signed Date',[/>In Total Signed</.test(tbl()),/>Signed Date</.test(tbl())],[true,true]);
 ck('  header counts rows over deals + app rows, never "N of fewer"',/All Deals<\/div><div[^>]*>5 of 11 \(1 app row with no HubSpot deal\)/.test(tbl()),true);
 {const tile=l=>(tbl().match(new RegExp('<div class="tlbl">'+l+'<\\/div><div class="tval">([^<]+)<'))||[])[1];
  ck('  the Deals tile counts every row like 01 (5, app row included); Avg ACV divides by HubSpot deals only',[tile('Deals'),tile('Avg ACV'),/incl\. 1 app row \(no HubSpot deal\)/.test(tbl()),/MRR \u00f7 4 HubSpot deals/.test(tbl())],['5','$1,000',true,true]);}

@@ -1359,6 +1359,9 @@ function _bdWfPilotOf(b,end){
   return p.status==='live'?'live':'wait';
 }
 // Which cards a brand counts in for a period: {act,pil,pau,chu}, each '' or the part it counts under.
+// Brand keys per group name (cached on the payload, not serialised).
+function _bdWfGroupKeys(wf){if(wf._gk)return wf._gk;var m={};(wf.brands||[]).forEach(function(b){if(b.grp)(m[b.grp]=m[b.grp]||[]).push(b.k);});
+  try{Object.defineProperty(wf,'_gk',{value:m,enumerable:false,writable:true,configurable:true});}catch(_){}return m;}
 function _bdWfKs(b,wf,per){
   var ms=wf.months||[],i=ms.length-1,m=ms[i]||'',end=m+'-31';
   var rc=wf.recurly&&!wf.recurly.error&&wf.recurly.byKey?wf.recurly.byKey:null,r=rc&&rc[b.k];
@@ -1373,9 +1376,15 @@ function _bdWfKs(b,wf,per){
     if(ch&&!pz&&b.li&&b.li<m)o.chu=b.st||'Churned';
   }else{
     o.act=rc?(r&&r.bl>0?'bill':r&&r.ps?'paused':''):(!ch?'status':'');
-    // Still paying through bill.com (no Recurly subscription): Churn Status Active, a bill.com
-    // source and a recurring amount last month (2026-12-10: AquaSonic, Frog Fuel, PhenQ, NeuroMD).
-    if(!o.act&&rc&&!ch&&!(r&&(r.bl>0||r.ps))&&/bill/i.test(b.src||'')){var rb=_bdWfRecAt(b,i,wf);if(rb!=null&&rb>0.005)o.act='billcom';}
+    // No Recurly subscription of its own, Churn Status Active and a recurring amount last month:
+    // 'group' when a brand in its group holds the subscription (Metabase splits that bill across
+    // the group: AquaSonic / Pure Daily Care, Frog Fuel / ProT Gold, NeuroMD / Myimmunity, PhenQ /
+    // TESTO PRIME; their Source still reads "Bill.com" from old billing, Zafar 2026-12-11), else
+    // 'billcom' when its Source is bill.com.
+    if(!o.act&&rc&&!ch&&!(r&&(r.bl>0||r.ps))){var rb=_bdWfRecAt(b,i,wf);
+      if(rb!=null&&rb>0.005){var gk=b.grp?_bdWfGroupKeys(wf)[b.grp]||[]:[];
+        if(gk.some(function(k){var q=rc[k];return k!==b.k&&q&&(q.bl>0||q.ps);}))o.act='group';
+        else if(/bill/i.test(b.src||''))o.act='billcom';}}
     if(pz)o.pau=r&&r.ps?'rc':'other';
     if(ch&&!pz)o.chu=b.st||'Churned';
   }
@@ -2339,7 +2348,7 @@ function _bdWfRender(){
   var part=function(o,keys){return keys.filter(function(x){return o.p[x[0]];}).map(function(x){return '<b>'+o.p[x[0]].toLocaleString()+'</b> '+x[1];}).join(' + ')||'none';};
   var _rcOk=wf.recurly&&!wf.recurly.error&&wf.recurly.byKey,_appOk=_bdWfAppOf('')!==undefined;
   var calc={
-    act:per==='lm'?part(K.act,[['bill','invoiced in '+lmL],['paused','paused']]):_rcOk?part(K.act,[['bill','billing'],['billcom','billing on bill.com'],['paused','paused']]):part(K.act,[['status','Churn Status Active']]),
+    act:per==='lm'?part(K.act,[['bill','invoiced in '+lmL],['paused','paused']]):_rcOk?part(K.act,[['bill','billing'],['group','billed through a group partner'],['billcom','billing on bill.com'],['paused','paused']]):part(K.act,[['status','Churn Status Active']]),
     pil:_appOk?part(K.pil,[['live','live'],['wait','waiting to start']]):part(K.pil,[['fee','paid a pilot fee']]),
     pau:per==='lm'?part(K.pau,[['paused','no recurring bill in '+lmL]]):part(K.pau,[['rc','paused in Recurly'],['other','no Recurly pause']]),
     chu:part(K.chu,Object.keys(K.chu.p).sort().map(function(x){return [x,x];}))};
@@ -4263,7 +4272,7 @@ function renderBD(){
   // button. bdCalc() writes to #bd-calc-result by id, so its markup must never
   // come back into this grid (two copies = the visible one never moves).
   h+='<section class="bd-sec" id="bd-sec-summary">';
-  h+='<div class="bd-sec-head"><span class="bd-sec-n">01</span><span class="bd-sec-t">All Time Summary</span><span class="bd-sec-s"><span class="bd-src">App</span>Brands and MRR from the app ('+((_ba&&_ba.meta&&_ba.meta.live)?'live from the app database':'Metabase, refreshed nightly, so up to a day behind')+'); the pilot row matches the app’s Grafana Pilot Brands board, and each card says whether it is live. Pilots are counted on their own row, not in Active Brands or MRR. Not affected by the filters below.</span></div>';
+  h+='<div class="bd-sec-head"><span class="bd-sec-n">01</span><span class="bd-sec-t">All Time Summary</span><span class="bd-sec-s"><span class="bd-src">App</span>Brands and MRR from the app ('+((_ba&&_ba.meta&&_ba.meta.live)?'live from the app database':'Metabase, refreshed nightly, so up to a day behind')+'); the pilot row matches the app’s Grafana Pilot Brands board, and each card says whether it is live. Pilots are counted on their own row, not in Signed Brands or MRR. Not affected by the filters below.</span></div>';
   // A running preset (MTD, Last 7 Days, ...) is re-anchored on today at every
   // render, so a tab left open past midnight and refreshed in place does not
   // keep yesterday's range under a highlighted "Last 7 Days".
@@ -4276,7 +4285,7 @@ function renderBD(){
   if(_ba)h+=_bdSumBar(_sb.filter(function(b){return !_baIsTest(b);}).length,_ba.brands.filter(function(b){return !_baIsTest(b);}).length,_sbHow);
   // All-time Recurly book, for the goal dialog whatever the range.
   var _rAll=_ba?_baSummaryRc(_ba.brands,_ba.meta):null;
-  if(!_baSum){h+=_baBand('Active Brands, MRR and the pilot figures');}
+  if(!_baSum){h+=_baBand('Signed Brands, MRR and the pilot figures');}
   else{
     var _s=_sumOn?_baSummary(_sb):_baSum,_p=_s.pilots;
     var _kt=function(cls,lbl,val,sub,def,tip,src){
@@ -4308,21 +4317,21 @@ function renderBD(){
     if(_r){
       var _rcTip=(_r.stale?' Recurly could not be read just now: this is its last good read.':'')
         +(!_sumOn&&_r.unmatched.count?' '+_r.unmatched.count+' billing Recurly subscriptions ('+f$(_r.unmatched.mrr)+'/mo) match no app brand and are not counted.':'');
-      h+=_kt('bd-dark','Active Brands',_r.total.toLocaleString(),_r.billing+' billing · '+_r.trial+' trial · '+_r.starting+' starting · '+_r.paused+' paused',
+      h+=_kt('bd-dark','Signed Brands',_r.total.toLocaleString(),_r.billing+' billing · '+_r.trial+' trial · '+_r.starting+' starting · '+_r.paused+' paused',
         'Brands with a live Recurly subscription',_tipPre(_rcGapN,'App brands (internal test accounts left out) whose Recurly subscription bills, is in a trial, starts later or is paused. Pilots are not Recurly subscriptions until they roll over, so they are not counted.'
           +(_r.canceling?' '+_r.canceling+' billing brands have canceled and bill until their period ends.':'')+_rcTip),_rcSrc);
       h+=_kt('bd-dark','Current ARR',f$(_r.arr),'','Current MRR × 12',_tipPre(_rcGap,''),_rcSrc);
       h+=_kt('bd-dark','Current MRR',f$(_r.mrr),f$(_r.billedMrr)+' billing · '+f$(_r.idlePrice)+' trial, starting & paused','Recurly plan + web traffic, all '+_r.total+' active brands',
         _tipPre(_rcGap,'')+(_rcGap?' ':'')+'Billing brands ('+_r.billing+'): Recurly plan $/mo + web traffic $/mo from each one\u2019s latest Recurly invoice (after coupons, before tax; multi-month plans per month), else the plan\u2019s list price = '+f$(_r.billedMrr)+'. Brands not billing yet, at the plan\u2019s list price per month they will bill (web traffic is added from their first invoice): trial '+_r.trial+' = '+f$(_r.idle_trial)+', starting '+_r.starting+' = '+f$(_r.idle_starting)+', paused '+_r.paused+' = '+f$(_r.idle_paused)+'. ClinicianAI and one-off charges are not MRR.'+_rcTip,_rcSrc);
-      h+=_kt('bd-dark','Avg ACV',f$(_r.acv),'','Current MRR ÷ Active Brands',_tipPre(_rcGap,''),_rcSrc);
+      h+=_kt('bd-dark','Avg ACV',f$(_r.acv),'','Current MRR ÷ Signed Brands',_tipPre(_rcGap,''),_rcSrc);
     }else{
       var _whyApp='Recurly could not be read'+(_ba.meta&&_ba.meta.recurly&&_ba.meta.recurly.error?' ('+_bdEsc(_ba.meta.recurly.error)+')':'')+', so this is the app price.';
-      h+=_kt('bd-dark','Active Brands',_s.total.toLocaleString(),_s.active+' active · '+_s.paused+' paused · '+_s.starting+' starting',
+      h+=_kt('bd-dark','Signed Brands',_s.total.toLocaleString(),_s.active+' active · '+_s.paused+' paused · '+_s.starting+' starting',
         'App brands live today, pilots excluded','Non-demo, non-discarded app brands whose subscription is active, paused or future (starting). Internal test accounts and pilots are left out. '+_whyApp);
       h+=_kt('bd-dark','Current ARR',f$(_s.arr),'','Current MRR × 12',_whyApp);
       h+=_kt('bd-dark','Current MRR',f$(_s.mrr),'Recurly unavailable \u00b7 app price','App price, normalised'+(_s.noPrice?' · '+_s.noPrice+' with no price':''),
         'Each active brand’s subscription price: cents typed as dollars ×100, multi-month term totals ÷ term. Pilot plans carry no MRR. '+_whyApp);
-      h+=_kt('bd-dark','Avg ACV',f$(_s.acv),'','Current MRR ÷ Active Brands',_whyApp);
+      h+=_kt('bd-dark','Avg ACV',f$(_s.acv),'','Current MRR ÷ Signed Brands',_whyApp);
     }
     // The pilot row and Future MRR read the worker's pilotStats: the app's own
     // Grafana "Pilot Brands" definitions (worker fetchBdPilotStats), live when
@@ -4409,16 +4418,16 @@ function renderBD(){
       };
       var _sgSrc=_r?_chips(['recurly','app'],_appLive):_chips(['app'],_appLive),_brW=_sgA===1?' active':' active',_plW=_sgP===1?' pilot':' pilots';
       var _sgOnb=_onb.n?' '+_onb.n+' onboarding sign-up'+(_onb.n===1?'':'s')+' in the range (no live subscription yet) are not counted; they are in Future MRR.':'';
-      h+='<div class="bd-pil-grp bd-sgn-grp" role="group" aria-label="Signed Brands"><div class="bd-pil-grp-h"><b>Signed Brands</b><span>· signed in the range: the Active Brands and Pilot Brands cards above, added up</span></div>';
+      h+='<div class="bd-pil-grp bd-sgn-grp" role="group" aria-label="Total Signed"><div class="bd-pil-grp-h"><b>Total Signed</b><span>· signed in the range: the Signed Brands and Pilot Brands cards above, added up</span></div>';
       h+='<div class="bd-kpi-row r6 r5">';
       // Every card prints its calculation with the range's own numbers.
-      h+=_ks('Signed Brands',_sgN.toLocaleString(),_sgA+_brW+' + '+_sgP+_plW+' = '+_sgN.toLocaleString(),'Active Brands + Pilot Brands',
-        'Active Brands ('+_sgA+': '+(_r?'a live Recurly subscription — billing, trial, starting or paused':'live in the app')+') + Pilot Brands ('+_sgP+': deposit paid, collecting data or live), both among the brands signed in the range.'+_sgOnb,_sgSrc);
+      h+=_ks('Total Signed',_sgN.toLocaleString(),_sgA+_brW+' + '+_sgP+_plW+' = '+_sgN.toLocaleString(),'Signed Brands + Pilot Brands',
+        'Signed Brands ('+_sgA+': '+(_r?'a live Recurly subscription — billing, trial, starting or paused':'live in the app')+') + Pilot Brands ('+_sgP+': deposit paid, collecting data or live), both among the brands signed in the range.'+_sgOnb,_sgSrc);
       h+=_ks('Signed ARR',f$(_sgM*12),f$(_sgM)+' × 12','Signed MRR × 12','',_sgSrc);
       h+=_ks('Signed MRR',f$(_sgM),f$(_sgAm)+' active + '+f$(_sgPm)+' pilot','Current MRR + Post-Pilot MRR',
         'Current MRR of the active brands ('+f$(_sgAm)+(_r?', Recurly plan + web traffic':', app price')+') + Post-Pilot MRR of the pilots ('+f$(_sgPm)+': each pilot’s expected MRR once billing starts).'+_sgOnb,_sgSrc);
       h+=_ks('Initiation Fees',_sgFee!=null?f$(_sgFee):'—',_sgFee!=null?'Net add-ons of '+_sgP+_plW+(_pp&&_pp.net!=null?'':' (app deposits; Recurly unavailable)'):'','Pilots signed in the range · not in Signed MRR','The same figure as the Initiation Fees pilot card above: net add-on revenue of the range’s pilot brands. Left out of Signed MRR.',_pp&&_pp.net!=null?_chips(['recurly','app'],_appLive):_chips(['app'],_appLive));
-      h+=_ks('Avg ACV',_sgN?f$(_sgM/_sgN):'—',_sgN?f$(_sgM)+' ÷ '+_sgN.toLocaleString():'','Signed MRR ÷ Signed Brands','',_sgSrc);
+      h+=_ks('Avg ACV',_sgN?f$(_sgM/_sgN):'—',_sgN?f$(_sgM)+' ÷ '+_sgN.toLocaleString():'','Signed MRR ÷ Total Signed','',_sgSrc);
       h+='</div></div>';
     }
   }
@@ -4581,7 +4590,7 @@ function renderBD(){
     return '<span role="radio" aria-checked="'+on+'" tabindex="0" title="'+tip+'" onclick="bdSetS2Mode(\''+k+'\')" style="cursor:pointer;font-size:12px;padding:5px 16px;border-radius:50px;font-weight:700;font-family:var(--font-b);white-space:nowrap;transition:all .12s ease;'
       +(on?'background:var(--navy);color:#fff;box-shadow:0 1px 3px rgba(2,15,24,.28)':'color:var(--navy)')+'">'+lbl+'</span>';};
   var _s2Seg='<span role="radiogroup" aria-label="Section 02 basis" style="display:inline-flex;align-items:center;background:rgba(23,44,69,.07);border:1.5px solid rgba(23,44,69,.16);border-radius:50px;padding:3px;gap:3px;flex-shrink:0">'
-    +_s2Opt('billed','Billed Active Brands','Brands live in Recurly at each month-end (billing, trial, starting, paused \u2014 section 01\u2019s Active Brands); pilots stacked on top until they roll over.')
+    +_s2Opt('billed','Billed Active Brands','Brands live in Recurly at each month-end (billing, trial, starting, paused \u2014 section 01\u2019s Signed Brands); pilots stacked on top until they roll over.')
     +_s2Opt('signed','Signed Brands Snapshot','The book signed in HubSpot as of each month-end (closed-won Paying/Signed by close date, plus brands that later paused or churned, until then); pilot deals stacked on top.')+'</span>';
   var _s2Chips=_s2Billed?_bdChips(['recurly','app'],_appLive):_bdChips(['hubspot','recurly','app'],_appLive);
   var _s2Last=_s2?_s2M.length-1:-1;
@@ -4595,7 +4604,7 @@ function renderBD(){
   h+='<div class="bd-sec-head"><span class="bd-sec-n">02</span>'
     +'<span class="bd-sec-t">All Brands and ARR</span>'
     +'<span style="margin-left:auto;display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap">'+_s2Chips.replace('class="bd-chips"','class="bd-chips" style="padding-top:0"')+_s2Seg+'</span></div>'
-    +'<p class="bd-s2-desc" style="margin:-4px 0 14px;font-size:12px;line-height:1.5;color:var(--grey)">'+(_s2Billed?'Brands live in Recurly at each month-end \u2014 billing, in a trial, starting later or paused, as section 01 counts them \u2014 and their ARR (Recurly plan + web traffic when billing, else the plan\u2019s list price; ended brands at their last price), with brands in a paid pilot stacked on top at their post-pilot price, then app sign-ups waiting to activate at their expected MRR \u2014 so this month is section 01: Active Brands + Pilot Brands + onboarding, and Future ARR. New ARR per week by the week a brand joined Recurly.'
+    +'<p class="bd-s2-desc" style="margin:-4px 0 14px;font-size:12px;line-height:1.5;color:var(--grey)">'+(_s2Billed?'Brands live in Recurly at each month-end \u2014 billing, in a trial, starting later or paused, as section 01 counts them \u2014 and their ARR (Recurly plan + web traffic when billing, else the plan\u2019s list price; ended brands at their last price), with brands in a paid pilot stacked on top at their post-pilot price, then app sign-ups waiting to activate at their expected MRR \u2014 so this month is section 01: Signed Brands + Pilot Brands + onboarding, and Future ARR. New ARR per week by the week a brand joined Recurly.'
       :'The book signed in HubSpot as of each month-end, as the snapshot has always counted it, with pilot deals stacked on top. Valued once per brand at its Recurly MRR (pilots at their post-pilot price; HubSpot amount when neither is known). New ARR signed per week by close date.')+' From '+mN[+_s2From.slice(5,7)-1]+' '+_s2From.slice(0,4)+', the earliest month with data.</p>';
   if(!_s2){
     h+=(!_ba?_baBand('the section 02 charts'):'<div class="bd-app-band err" role="alert"><strong>Recurly unavailable.</strong> <span>Billed Active Brands is read from Recurly, which did not load'+(_ba.meta&&_ba.meta.recurly&&_ba.meta.recurly.error?' ('+_bdEsc(_ba.meta.recurly.error)+')':'')+'. Switch to Signed Brands Snapshot, or Refresh to retry.</span></div>');
@@ -4873,7 +4882,7 @@ function renderBD(){
   if(_sgOn){
     var _sgFixN=_bdRows03.filter(function(dd){return dd._sgFix;}).length;
     h+='<div style="display:flex;align-items:center;gap:4px 6px;flex-wrap:wrap;margin-top:15px">';
-    h+='<span style="font-size:9px;font-weight:700;color:var(--navy);text-transform:uppercase;flex-shrink:0;margin-right:2px" title="The brands the 01 All Time Summary Signed Brands card counts for the date range below (signed in it, active or a pilot with its fee paid), one row each">In Signed Brands</span> ';
+    h+='<span style="font-size:9px;font-weight:700;color:var(--navy);text-transform:uppercase;flex-shrink:0;margin-right:2px" title="The brands the 01 All Time Summary Total Signed card counts for the date range below (signed in it, active or a pilot with its fee paid), one row each">In Total Signed</span> ';
     h+=fp(_bdSigF==='yes','Yes ('+_sgV.counted+')',"_bdSigF='yes';renderBD()")+' ';
     h+=fp(_bdSigF==='no','No',"_bdSigF='no';renderBD()")+' ';
     h+=fp(_bdSigF==='all','All',"_bdSigF='all';renderBD()")+' ';
@@ -4901,7 +4910,7 @@ function renderBD(){
   if(_bdDateFrom||_bdDateTo){h+='<button onclick="bdClearDate()" style="padding:7px 14px;border-radius:8px;border:1.5px solid rgba(23,44,69,.12);background:transparent;color:var(--navy);font-size:12px;cursor:pointer;font-family:var(--font-b)">Clear</button>';}
   h+='</span>';
   h+='<span style="margin-left:auto;display:inline-flex;align-items:center;gap:8px">';
-  h+='<button onclick="bdCurrentMonthSigned()" title="The table\u2019s default: Signed Date this month + In Signed Brands = Yes (01\u2019s MTD Signed Brands)" style="padding:7px 16px;border-radius:50px;border:1.5px solid #B8860B;background:linear-gradient(135deg,#F5D896 0%,#FBE9C1 100%);color:#5A3F0A;font-size:11px;font-weight:700;cursor:pointer;font-family:var(--font-b);box-shadow:0 1px 3px rgba(184,134,11,.25),inset 0 1px 0 rgba(255,255,255,.5);letter-spacing:.02em">Filter for Current Month Signed Deals</button>';
+  h+='<button onclick="bdCurrentMonthSigned()" title="The table\u2019s default: Signed Date this month + In Total Signed = Yes (01\u2019s MTD Total Signed)" style="padding:7px 16px;border-radius:50px;border:1.5px solid #B8860B;background:linear-gradient(135deg,#F5D896 0%,#FBE9C1 100%);color:#5A3F0A;font-size:11px;font-weight:700;cursor:pointer;font-family:var(--font-b);box-shadow:0 1px 3px rgba(184,134,11,.25),inset 0 1px 0 rgba(255,255,255,.5);letter-spacing:.02em">Filter for Current Month Signed Deals</button>';
   if(anyF){h+='<button onclick="bdClearAllFilters()" title="Wipe all filters to a fully unfiltered state" style="padding:7px 14px;border-radius:50px;border:1.5px solid #C62828;background:rgba(198,40,40,.05);color:#C62828;font-size:11px;font-weight:600;cursor:pointer;font-family:var(--font-b)">Clear All Filters</button>';}
   h+='</span>';
   h+='</div></div>';
@@ -5104,7 +5113,7 @@ function renderBD(){
     var cols=[
       {k:'dealname',l:'Deal Name',w:140},
       {k:'id',l:'Deal ID',w:100,idCol:true},
-      {k:'_sgIn',l:'In Signed Brands',w:120,trackerOnly:true},
+      {k:'_sgIn',l:'In Total Signed',w:120,trackerOnly:true},
       {k:'companyName',l:'Company',w:140},
       // Sits BEFORE the hideable Company ID column so it stays adjacent to
       // Company whether or not the ID columns are shown.
@@ -5282,7 +5291,7 @@ function renderBD(){
       // a system identifier, not a label. Click-to-copy via title hint.
       t+=_td('id','<td style="font-family:ui-monospace,Menlo,monospace;color:var(--grey)" title="HubSpot Deal record ID">'+(row._app?dash:(row.id||dash))+'</td>');
       var _sgK=row._sgKind==='pilot'?'Pilot':row._sgKind==='active'?'Active':'';
-      t+=_td('_sgIn','<td data-no-tip="1" title="'+_bdEsc(row._sgIn==='Yes'?'Counted in 01 Signed Brands'+(_sgK?' as '+_sgK.toLowerCase():''):(row._sgWhy||''))+'">'
+      t+=_td('_sgIn','<td data-no-tip="1" title="'+_bdEsc(row._sgIn==='Yes'?'Counted in 01 Total Signed'+(_sgK?' as '+_sgK.toLowerCase():''):(row._sgWhy||''))+'">'
         +(row._sgIn==='Yes'?'<span class="pill" style="background:#16A34A18;color:#15803D">Yes'+(_sgK?' \u00b7 '+_sgK:'')+'</span>'
           :row._sgIn==='No'?'<span style="font-size:10px;color:var(--grey);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;max-width:100%">No \u00b7 '+_bdEsc(row._sgWhy||'')+'</span>':dash)+'</td>');
       // Company cell \u2014 the name itself is now the clickable link to the

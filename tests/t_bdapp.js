@@ -737,7 +737,7 @@ function pageToggleTests(){
   ck('  and shows a band, not numbers, while _ba is missing',/if\(!_baSum\)\{h\+=_baBand\(/.test(bd)&&/if\(!_ba\)hRecon\+=_recFresh\+_baBand\(/.test(bd)&&/if\(!_ba\)hChurn=hChurn\.substring\(0,_hChurnAppAt\)/.test(bd),true);
   ck('both reads start together, and Refresh repeats both',/function doLogin\(\)\{\n  bdFetchApp\(\);/.test(bd)&&/bdFetchApp\(\);    \/\/ and the app brand book, in parallel/.test(bd),true);
   // Summary row order and Future ARR (Alex, 2026-11-11).
-  ck('row 1: Active Brands, Current ARR, Current MRR, Avg ACV, Future ARR, Future MRR',[...new Set([...bd.matchAll(/_kt\('bd-dark(?: bd-fut)?','([^']+)'/g)].map(m=>m[1]))],['Active Brands','Current ARR','Current MRR','Avg ACV','Future ARR','Future MRR']);
+  ck('row 1: Signed Brands, Current ARR, Current MRR, Avg ACV, Future ARR, Future MRR',[...new Set([...bd.matchAll(/_kt\('bd-dark(?: bd-fut)?','([^']+)'/g)].map(m=>m[1]))],['Signed Brands','Current ARR','Current MRR','Avg ACV','Future ARR','Future MRR']);
   ck('row 2: six cards, Awaiting Deposit after Pilot Brands, Pilot Avg ACV left of Initiation Fees',[...bd.matchAll(/_kp\('([^']+)'/g)].map(m=>m[1]),['Pilot Brands','Awaiting Deposit','Pilot Live','Pilot Avg ACV','Initiation Fees','Post-Pilot MRR']);
   ck('  Pilot Avg ACV = Post-Pilot MRR ÷ the pilots it counts',/_kp\('Pilot Avg ACV',_postN\?f\$\(_post\/_postN\)/.test(bd),true);
   ck('Initiation Fees = Net add-on revenue and Post-Pilot MRR = Expected MRR of pilot-plan brands, app fees if Recurly fails',

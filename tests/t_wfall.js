@@ -433,6 +433,9 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    const cardN=l=>{const m=x.match(new RegExp('bd-wf-kpi-l">'+l+'</div><div class="bd-wf-kpi-v">([\\d,]+)</div><div class="bd-wf-kpi-c">= ([^]*?)</div>'));return m?[m[1],m[2].replace(/<[^>]+>/g,'')]:null;};
    ck('one card per brand: churned in Metabase but billing in Recurly = Active only (Thermoslim)',[cardN('Active'),cardN('Churned')],[['3','2 billing + 1 billing on bill.com'],['1','1 Churned']]);
    ck('  a brand still paying through bill.com (no Recurly sub) is Active',P._bdWfKs(w.brands.find(b=>b.k==='901'),w,'cur').act,'billcom');
+   {const bc=w.brands.find(b=>b.k==='901');bc.grp='Stay + Bill';stay.grp='Stay + Bill';delete w._gk;
+    ck('  ...but billed through a group partner when a brand in its group holds the Recurly sub (AquaSonic / Pure Daily Care, Zafar 2026-12-11)',P._bdWfKs(bc,w,'cur').act,'group');
+    x=R();ck('  and the card says so',/1<\/b> billed through a group partner/.test(x),true);bc.grp='';stay.grp='';delete w._gk;}
    ck('  a never-paid brand (every invoice credited) is in no card, and a note says so',[P._bdWfKs(w.brands.find(b=>b.k==='902'),w,'cur').chu,/<div class="bd-wf-nocard"><b>1<\/b> never paid/.test(x)],['',true]);
    P.BD_WF_KST_DEF='act';P.bdWfReset();x=R();
    ck('Status default: Reset returns to Active, the pill is on, and the default does not light Reset',[P._bdWfKst,/onclick="bdWfSetKst\('act'\)"[^>]*class="bd-wf-pf on">Active/.test(x),/class="bd-wf-reset off"/.test(x),/<i>Status<\/i> Active/.test(x)],['act',true,true,true]);

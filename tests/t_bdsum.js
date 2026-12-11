@@ -71,10 +71,10 @@ const tiles=()=>{const h=els['bd-content'].innerHTML,i=h.indexOf('id="bd-sec-sum
   const o={};for(const m of sec.matchAll(/<div class="tlbl">([^<]+)<\/div><div class="tval">([^<]+)</g))if(!(m[1] in o))o[m[1]]=m[2];o._sec=sec;return o;};  // first card of a name: the Signed Brands row repeats Avg ACV / Initiation Fees
 const render=()=>{try{ctx.renderBD();}catch(e){/* later sections need more stub data; section 01 is written first */}return tiles();};
 
-const sgn=x=>{const i=x._sec.indexOf('aria-label="Signed Brands"');if(i<0)return null;const seg=x._sec.slice(i);const o={};
+const sgn=x=>{const i=x._sec.indexOf('aria-label="Total Signed"');if(i<0)return null;const seg=x._sec.slice(i);const o={};
   for(const m of seg.matchAll(/<div class="tlbl">([^<]+)<\/div><div class="tval">([^<]+)</g))o[m[1]]=m[2];o._seg=seg;return o;};
 let t=render();
-ck('all time: the server totals are shown untouched',[t['Active Brands'],t['Current MRR'],t['Pilot Brands'],t['Awaiting Deposit'],t['Initiation Fees'],t['Post-Pilot MRR']],['4','$5,000','2','1','$9,800','$4,000']);
+ck('all time: the server totals are shown untouched',[t['Signed Brands'],t['Current MRR'],t['Pilot Brands'],t['Awaiting Deposit'],t['Initiation Fees'],t['Post-Pilot MRR']],['4','$5,000','2','1','$9,800','$4,000']);
 ck('all time: Future MRR = MRR + post-pilot + onboarding',t['Future MRR'],'$9,700');
 ck('all time: Reset is disabled',/class="bd-sum-rs" disabled/.test(t._sec),true);
 ck('the bar offers all six presets',['MTD','Last Month','This Quarter','Last Quarter','Last 7 Days','Last 90 Days'].every(l=>t._sec.includes('>'+l+'</button>')),true);
@@ -84,7 +84,7 @@ ck('all time: the Current MRR hover has no range note',/In this range:/.test(t._
 
 ctx._bdSumFrom='2026-10-01';ctx._bdSumTo='2026-10-31';ctx._bdSumKey='lastMonth';
 t=render();
-ck('October: the brands HubSpot closed in October, whatever their app date',[t['Active Brands'],t['Current MRR'],t['Current ARR'],t['Avg ACV']],['3','$4,500','$54,000','$1,500']);
+ck('October: the brands HubSpot closed in October, whatever their app date',[t['Signed Brands'],t['Current MRR'],t['Current ARR'],t['Avg ACV']],['3','$4,500','$54,000','$1,500']);
 ck('October: the pilot whose fee was paid in October (its deal closed in November)',[t['Pilot Brands'],t['Pilot Live'],t['Awaiting Deposit']],['1','1','0']);
 ck('October: its fee and post-pilot MRR',[t['Initiation Fees'],t['Post-Pilot MRR']],['$4,800','$3,000']);
 ck('October: Future MRR = 4,500 + 3,000 + 700 (the app-only onboarding sign-up)',t['Future MRR'],'$8,200');
@@ -93,26 +93,26 @@ ck('October: the note counts the cohort by how each signed',/Brands signed 10\/0
 ck('October: unmatched Recurly subscriptions are not mentioned (they have no signing date)',/match no app brand/.test(t._sec),false);
 ck('the goal dialog keeps the all-time ARR',ctx.BD._signedArr,goal);
 {const g=sgn(t);
- ck('October: the Signed Brands row appears, the two card rows added up',[g['Signed Brands'],g['Signed MRR'],g['Signed ARR'],g['Initiation Fees'],g['Avg ACV']],['4','$7,500','$90,000','$4,800','$1,875']);
+ ck('October: the Signed Brands row appears, the two card rows added up',[g['Total Signed'],g['Signed MRR'],g['Signed ARR'],g['Initiation Fees'],g['Avg ACV']],['4','$7,500','$90,000','$4,800','$1,875']);
  ck('  Signed = the Active Brands + Pilot Brands cards, Signed MRR = Current MRR + Post-Pilot MRR (Alex 2026-11-24: no HubSpot)',/3 active \+ 1 pilot/.test(g._seg)&&/\$4,500 active \+ \$3,000 pilot/.test(g._seg),true);
  ck('  and carries no HubSpot chip',/bd-chip hubspot/.test(g._seg),false);
  ck('  every card prints its calculation',[/3 active \+ 1 pilot = 4/,/\$7,500 \u00d7 12/,/\$4,500 active \+ \$3,000 pilot/,/Net add-ons of 1 pilot/,/\$7,500 \u00f7 4/].map(r=>r.test(g._seg)),[true,true,true,true,true]);
  ck('  in its own teal cards and panel',/class="bd-pil-grp bd-sgn-grp"/.test(g._seg)||/bd-sgn-grp/.test(t._sec),true);
- ck('  it sits after the pilot row',t._sec.indexOf('aria-label="Signed Brands"')>t._sec.indexOf('aria-label="Pilots"'),true);}
+ ck('  it sits after the pilot row',t._sec.indexOf('aria-label="Total Signed"')>t._sec.indexOf('aria-label="Pilots"'),true);}
 {const tip=lbl=>{const m=t._sec.match(new RegExp('<div class="tile [^"]*" title="([^"]*)"><div class="tlbl">'+lbl+'<'));return m?m[1]:'';};
- ck('October: every top-row card carries the range note',['Active Brands','Current ARR','Current MRR','Avg ACV','Future ARR','Future MRR'].map(l=>/^In this range: 3 brands billing in Recurly, 0 in a trial, starting later or paused, and 1 with no live Recurly subscription yet/.test(tip(l))),[true,true,true,true,true,true]);
- ck('  with a tail that fits the card',[/not counted here until they have one/.test(tip('Active Brands')),/add \$0 here\./.test(tip('Avg ACV')),/onboarding sign-ups add their expected MRR/.test(tip('Future MRR'))],[true,true,true]);}
+ ck('October: every top-row card carries the range note',['Signed Brands','Current ARR','Current MRR','Avg ACV','Future ARR','Future MRR'].map(l=>/^In this range: 3 brands billing in Recurly, 0 in a trial, starting later or paused, and 1 with no live Recurly subscription yet/.test(tip(l))),[true,true,true,true,true,true]);
+ ck('  with a tail that fits the card',[/not counted here until they have one/.test(tip('Signed Brands')),/add \$0 here\./.test(tip('Avg ACV')),/onboarding sign-ups add their expected MRR/.test(tip('Future MRR'))],[true,true,true]);}
 ck('October: the Current MRR hover splits the cohort by Recurly state',/In this range: 3 brands billing in Recurly, 0 in a trial, starting later or paused, and 1 with no live Recurly subscription yet/.test(t._sec),true);
 
 ctx._bdSumFrom='2026-11-01';ctx._bdSumTo='2026-11-30';ctx._bdSumKey='custom';
 t=render();
 ck('November: only the brand HubSpot closed in November (Oct app row); the pilot deal that closed in Nov is not a November pilot',
-  [t['Active Brands'],t['Current MRR'],t['Pilot Brands']],['1','$500','0']);
-ck('November: the pilot deal is not a signed brand; one signed brand at its deal amount',[sgn(t)['Signed Brands'],sgn(t)['Signed MRR']],['1','$500']);
+  [t['Signed Brands'],t['Current MRR'],t['Pilot Brands']],['1','$500','0']);
+ck('November: the pilot deal is not a signed brand; one signed brand at its deal amount',[sgn(t)['Total Signed'],sgn(t)['Signed MRR']],['1','$500']);
 
 ctx._bdSumFrom='2024-01-01';ctx._bdSumTo='2026-12-31';ctx._bdSumKey='custom';
 t=render();
-ck('a range covering every signing date reproduces the brand cards',[t['Active Brands'],t['Current MRR'],t['Future MRR']],['4','$5,000','$9,700']);
+ck('a range covering every signing date reproduces the brand cards',[t['Signed Brands'],t['Current MRR'],t['Future MRR']],['4','$5,000','$9,700']);
 ck('  and the paid pilot counts; an unpaid sign-up never signed, so it is in no range',[t['Pilot Brands'],t['Pilot Live'],t['Awaiting Deposit']],['2','1','0']);
 
 // Review fixes (2026-11-19).
@@ -136,7 +136,7 @@ ck('a stale running preset is re-anchored on today',[ctx._bdSumFrom,ctx._bdSumTo
 ctx._bdSumKey='custom';ctx._bdSumFrom='2000-01-01';ctx._bdSumTo='2000-01-07';render();
 ck('  a custom range is left alone',[ctx._bdSumFrom,ctx._bdSumTo],['2000-01-01','2000-01-07']);
 ctx.bdSumReset();t=render();
-ck('Reset returns to the all-time numbers',[t['Active Brands'],t['Pilot Brands'],t['Initiation Fees']],['4','2','$9,800']);
+ck('Reset returns to the all-time numbers',[t['Signed Brands'],t['Pilot Brands'],t['Initiation Fees']],['4','2','$9,800']);
 ck('Reset clears the range',[ctx._bdSumFrom,ctx._bdSumTo,ctx._bdSumKey],['','','']);
 
 ctx.document.getElementById('bd-sum-from').value='2026-11-05';ctx.document.getElementById('bd-sum-to').value='2026-11-01';
