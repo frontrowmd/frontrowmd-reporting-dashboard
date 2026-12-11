@@ -3885,7 +3885,7 @@ pivot (sum(invoiced) for month in (
   order by ym
 ))
 order by first_month, brand_name`;
-const BD_WF_KV = 'bd_waterfall_v10';   // v10: categories[].by (brands per category); v9: recurly bl + charges split; v8: card 4060 (dbt tables); v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan; v6: recurly last-month paid (lmn/lmp); v7: categories.brandsCredited
+const BD_WF_KV = 'bd_waterfall_v11';   // v11: credits against last month's invoices, whenever issued; v10: categories[].by (brands per category); v9: recurly bl + charges split; v8: card 4060 (dbt tables); v4: adds current (this month so far + brands the card leaves out); v5: current.pilot/plan; v6: recurly last-month paid (lmn/lmp); v7: categories.brandsCredited
 const BD_WF_TTL_SEC = 1800;
 // The card's month columns are named "'2024-01'" (quotes included) by its PIVOT.
 const BD_WF_MONTH_RE = /^'?(\d{4}-\d{2})'?$/;
@@ -4010,6 +4010,10 @@ async function bdWfRunCard(env) {
 // returned so the page can say how much of it the card spreads. Test accounts
 // as the card excludes them (keep in step with card 3565's inv_all list).
 const BD_WF_TEST_KEYS = ['rxlziytlif4qv', 'rxokqgqoyd19v', 'rxpytyohbbitw', 'rxorzn9oy9to7', 'rzgenyplvvna0', '1185', '1475', '1433', '1641'];
+// Credits (Alex, 2026-12-10): those AGAINST last month's invoices, whenever issued (a
+// December credit on a November invoice counts for November; a November credit on an
+// October invoice does not). A credit with no original invoice counts in the month issued.
+// So a month's credits can still grow after it ends.
 const BD_WF_CAT_SQL = `
 with base as (
   select il.category, i.id as invoice_id, ab.brand_key, i.type,
@@ -4019,8 +4023,9 @@ with base as (
   join analytics_production.staging.stg_recurly_line_items l on l.id = il.line_item_id
   join analytics_production.staging.stg_recurly_invoices i on i.id = il.invoice_id
   join analytics_production.intermediate.int_recurly_account_brand ab on ab.recurly_account_id = i.account_id
+  left join analytics_production.staging.stg_recurly_invoices oi on i.type = 'credit' and oi.id = l.original_line_item_invoice_id
   where i.state <> 'voided' and i.number <> '5291'
-    and date_trunc('month', i.created_at) = dateadd(month, -1, date_trunc('month', current_date))
+    and date_trunc('month', iff(i.type = 'credit' and oi.id is not null, oi.created_at, i.created_at)) = dateadd(month, -1, date_trunc('month', current_date))
     and ab.brand_key not in (${BD_WF_TEST_KEYS.map(k => "'" + k + "'").join(', ')})
 ),
 -- Per category, every brand and its amount (and multi-month part), packed
