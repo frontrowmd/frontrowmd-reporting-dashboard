@@ -4678,6 +4678,44 @@ function _baStatusOf(b){
   return {s:'No plan',d:'No plan'};
 }
 // <<< copied from bd-dashboard.html
+// One app brand as section 01 counts it. ONE rule for the sign book and the
+// intranet's Brand Partners (2026-12-11), the page's _bdSgKind split in two:
+//  a: an Active Brand: a live Recurly class (billing, trial, starting or
+//     paused) when Recurly was read, else the app's own active state
+//     (_baSummaryRc / _baSummary).
+//  p: a Pilot Brand: its pilot is deposit paid or collecting data ('wait',
+//     waiting to start) or live ('live'), name not demo/test (_baPilotStatsOf,
+//     the app's Grafana "Pilot Brands" board). An ended pilot (opted out,
+//     canceled) is neither; a converted one (rolled over) bills, so it is an
+//     Active Brand. '' = not a counted pilot.
+// Test accounts are neither.
+function bdBrandKind(b, rcOk) {
+  if (!b || _baIsTest(b)) return { a: false, p: '' };
+  let a;
+  if (rcOk) { const k = _baRcClass(b); a = !!k && k !== 'ended'; }
+  else a = !b.discardedAt && !!b.active;
+  const s = b.pilot && b.pilot.status;
+  const p = (s && !/(demo|test)/i.test(String(b.name || '')) && BD_PILOT_COUNTED.indexOf(s) >= 0) ? (s === 'live' ? 'live' : 'wait') : '';
+  return { a, p };
+}
+// The intranet's Brand Partners (Alex, 2026-12-11: "include active Pilot
+// Brands too (live + waiting to start)"): section 01's Active Brands + Pilot
+// Brands, each brand ONCE. `active` alone is exactly the Active Brands card.
+// withIds adds `ids`: the counted brands' app ids (no names).
+function bdBrandPartners(brands, meta, withIds) {
+  const rcOk = !!(meta && meta.recurly && meta.recurly.ok);
+  const s = { n: 0, active: 0, pilotsLive: 0, pilotsWaiting: 0, overlap: 0, recurly: rcOk };
+  if (withIds) s.ids = [];
+  for (const b of brands || []) {
+    const k = bdBrandKind(b, rcOk);
+    if (k.a) s.active++;
+    if (k.p === 'live') s.pilotsLive++;
+    else if (k.p === 'wait') s.pilotsWaiting++;
+    if (k.a && k.p) s.overlap++;
+    if (k.a || k.p) { s.n++; if (withIds) s.ids.push(String(b.id)); }
+  }
+  return s;
+}
 // The SIGN BOOK: one compact row per app brand (test accounts left out) with
 // what the card needs to count it for ANY range: its signing days (d), whether
 // the card counts it as an Active Brand (a: a live Recurly subscription, or the
@@ -4707,14 +4745,13 @@ function signBookRows(deals, app) {
     const chd = bd.filter(x => SIGN_BOOK_CHURN_STAGES.indexOf(x.dealstage) >= 0);
     const dch = chd.map(x => x.closedate ? _bdEtDayOf(x.closedate) : '').filter(Boolean);
     if (!d.length && !dch.length) continue;
-    let a, m = 0;
+    const kind = bdBrandKind(b, rcOk), a = kind.a, p = !!kind.p;
     // m: the card's Current MRR for an Active Brand (Alex, 2026-11-27: Revenue
     // Outcome's Brands MRR is the BD Tracker's): billing = the Recurly plan +
     // traffic MRR, trial / starting / paused = the plan's list price
     // (_baSummaryRc); without Recurly the app price (_baSummary).
-    if (rcOk) { const k = _baRcClass(b); a = !!k && k !== 'ended'; if (a) m = k === 'billing' ? (+b.recurly.mrr || 0) : (+b.recurly.idlePrice || 0); }
-    else { a = !b.discardedAt && !!b.active; if (a) m = +b.monthly || 0; }
-    const p = !!(b.pilot && !/(demo|test)/i.test(String(b.name || '')) && BD_PILOT_COUNTED.indexOf(b.pilot.status) >= 0);   // _baPilotStatsOf
+    let m = 0;
+    if (a) m = rcOk ? (_baRcClass(b) === 'billing' ? (+b.recurly.mrr || 0) : (+b.recurly.idlePrice || 0)) : (+b.monthly || 0);
     // Churned: neither live, and either the app says Ended or HubSpot has moved
     // its deal to a churn stage.
     const c = !a && !p && (_baStatusOf(b).s === 'Ended' || chd.length > 0);
@@ -13949,11 +13986,37 @@ const INTRANET_CRON = '2,17,32,47 * * * *';   // = wrangler.toml [triggers], cha
 // Off the 20-minute ad warm's minutes (:00 :20 :40) on purpose: Cloudflare does
 // not say what happens when two cron expressions match the same minute.
 const INTRANET_METRICS = [
-  { key: 'active_brands', unit: 'brands' },               // BD Tracker Active Brands, today
+  { key: 'active_brands', unit: 'brands' },               // "Brand Partners": BD Tracker Active Brands + Pilot Brands (live + waiting to start), each brand once (Alex, 2026-12-11)
   { key: 'clinicians_in_network', unit: 'clinicians' },   // clinicians signed up or active in the app (Alex, 2026-12-04)
   { key: 'widget_views_total', unit: 'views' },           // every widget view since the data starts
   { key: 'widget_views_30d', unit: 'views' },             // widget views, last 30 complete days
+  // Team metrics (2026-12-11): the keys the intranet's team pages suggest
+  // (its docs/MARKETING_DASHBOARD_INTEGRATION.md, "Team metrics"). They arrive
+  // hidden on the homepage; team pages follow them anyway.
+  { key: 'demos_booked_mtd', unit: 'demos' },             // the Brand Dashboard's Demos Booked, this month
+  { key: 'pilot_brands_active', unit: 'brands' },         // Pilot Brands: live + waiting to start (Brand Partners' pilot part)
+  { key: 'pilot_conversion_pct', unit: 'percent' },       // paid pilots that ended in the last 90 days: % rolled over
+  { key: 'clinician_signups_mtd', unit: 'clinicians' },   // the Clinician Dashboard's Sign Ups, this month
+  { key: 'reviews_submitted_mtd', unit: 'reviews' },      // clinician reviews written (shared or approved), this month
+  { key: 'reviews_total', unit: 'reviews' },              // clinician reviews written, all time
+  { key: 'products_reviewed_total', unit: 'products' },   // products with at least one clinician review
+  { key: 'widget_brands_live', unit: 'brands' },          // Brand Partners with a widget live, last 30 complete days
+  { key: 'clinicianai_brands', unit: 'brands' },          // Brand Partners with ClinicianAI live, last 30 complete days
+  { key: 'website_visitors_30d', unit: 'visitors' },      // the Brand Dashboard's Visitors (GA4), last 30 complete days
+  { key: 'demo_click_rate_30d', unit: 'percent' },        // its demo clicks ÷ visitors, last 30 complete days
 ];
+// Team metrics the intranet suggests that are NOT sent (2026-12-11), because
+// no Dashboard read or definition gives them; each needs Alex's definition:
+//   clinicians_onboarded_mtd       "finished onboarding" is no stage since the
+//                                  2026-10-20 rebuild (Fully Onboarded became
+//                                  Call Scheduled)
+//   brands_churned_90d             churn is dated by month (Billing tab) or by
+//                                  HubSpot deal, never by day; and whether an
+//                                  ended pilot is a churn is undecided
+//   clinicianai_conversations_30d  only ClinicianAI widget VIEWS are tracked
+//   invoices_on_time_pct           no on-time rule exists; Recurly only (no
+//                                  bill.com), and auto-collected invoices close
+//                                  minutes after their due time
 // Paused (Alex, 2026-12-04): approved and built, but not sent for now, and
 // their reads do not run. To send one again, move its line back into
 // INTRANET_METRICS, keeping the key exactly as it is (the intranet already
@@ -13980,7 +14043,9 @@ const INTRANET_BILLING_REBUILD_SEC = 86400;       // the Billing tab copy: rebui
 const INTRANET_BILLING_MAX_AGE_SEC = 3 * 86400;   // any older and revenue growth goes out as "—"
 const INTRANET_BILLING_RETRY_SEC = 4 * 3600;      // after a failed rebuild, the next try waits this long (not every push)
 const INTRANET_BILLING_TRY = 'intranet_billing_try_v1';   // { t, error? }: the last rebuild this push started
-const INTRANET_ACTIVE_HIST = 'intranet_active_hist_v1';   // { 'YYYY-MM-DD': Active Brands }, for its delta
+// { 'YYYY-MM-DD': Brand Partners }, for its delta. v2 (2026-12-11): pilots
+// joined the count, so v1's Active-Brands-only days are not compared with it.
+const INTRANET_ACTIVE_HIST = 'intranet_active_hist_v2';
 const INTRANET_ACTIVE_HIST_DAYS = 70;
 
 // 'YYYY-MM-DD' moved by n days.
@@ -14028,6 +14093,31 @@ function intranetPayload(r, asOf) {
   const w = r.widgets;
   if (w && Number.isFinite(w.total)) put('widget_views_total', w.total, intranetBig(w.total), intranetDelta(w.total, w.totalBefore), 'vs 30 days ago');
   if (w && Number.isFinite(w.last30)) put('widget_views_30d', w.last30, intranetBig(w.last30), intranetDelta(w.last30, w.prev30), 'vs prior 30 days');
+  if (a && Number.isFinite(a.pilots)) put('pilot_brands_active', a.pilots, intranetCount(a.pilots), null, null);
+  const cv = a && a.conv;   // no pilot ended in the window: no rate to send
+  if (cv && cv.ended > 0) {
+    const p = cv.converted / cv.ended * 100;
+    const pp = cv.prevEnded > 0 ? cv.prevConverted / cv.prevEnded * 100 : null;
+    put('pilot_conversion_pct', intranetRound1(p), intranetPct(p), intranetDelta(p, pp), 'vs prior 90 days');
+  }
+  const d = r.demos;
+  if (d && Number.isFinite(d.booked)) put('demos_booked_mtd', d.booked, intranetCount(d.booked), intranetDelta(d.booked, d.bookedPrior), 'vs same days last month');
+  const su = r.signups;
+  if (su && Number.isFinite(su.cur)) put('clinician_signups_mtd', su.cur, intranetCount(su.cur), intranetDelta(su.cur, su.prior), 'vs same days last month');
+  const rv = r.reviews;
+  if (rv && Number.isFinite(rv.mtd)) put('reviews_submitted_mtd', rv.mtd, intranetCount(rv.mtd), intranetDelta(rv.mtd, rv.mtdPrior), 'vs same days last month');
+  if (rv && Number.isFinite(rv.total)) put('reviews_total', rv.total, intranetBig(rv.total), intranetDelta(rv.total, rv.total30), 'vs 30 days ago');
+  if (rv && Number.isFinite(rv.products)) put('products_reviewed_total', rv.products, intranetBig(rv.products), intranetDelta(rv.products, rv.products30), 'vs 30 days ago');
+  const wb = r.widgetBrands;
+  if (wb && Number.isFinite(wb.live)) put('widget_brands_live', wb.live, intranetCount(wb.live), null, null);
+  if (wb && Number.isFinite(wb.cai)) put('clinicianai_brands', wb.cai, intranetCount(wb.cai), null, null);
+  const web = r.web;
+  if (web && web.users > 0) {
+    put('website_visitors_30d', web.users, intranetBig(web.users), intranetDelta(web.users, web.prevUsers), 'vs prior 30 days');
+    const p = web.clicks / web.users * 100;
+    const pp = web.prevUsers > 0 && Number.isFinite(web.prevClicks) ? web.prevClicks / web.prevUsers * 100 : null;
+    put('demo_click_rate_30d', intranetRound1(p), intranetRound1(p).toFixed(1) + '%', intranetDelta(p, pp), 'vs prior 30 days');
+  }
   const goal = (key, x, target) => {
     if (!x || !Number.isFinite(x.cur)) return;
     const p = x.cur / target * 100;
@@ -14078,9 +14168,9 @@ function intranetProblems(body) {
   return out;
 }
 
-// Active Brands' history: one value per day (that day's latest), 70 days, so
+// Brand Partners' history: one value per day (that day's latest), 70 days, so
 // the delta can compare with the same day last month. Nothing else keeps a
-// past Active Brands count, so the delta stays null for the first month.
+// past count, so the delta stays null for the first month.
 function intranetActiveHistory(hist, today, n) {
   const keep = intranetDay(today, -INTRANET_ACTIVE_HIST_DAYS);
   const out = {};
@@ -14094,26 +14184,135 @@ function intranetActiveHistory(hist, today, n) {
 // Each returns its figures with asOf (when they were read from the source) or
 // throws; intranetGather logs a failure and carries on with the rest.
 
-// BD Tracker Active Brands: the chat's BD Tracker summary (its own 10-minute
-// copy), kept 30 minutes here because the push runs every 15.
+// Brand Partners, sent as active_brands (Alex, 2026-12-11): the BD Tracker's
+// Active Brands + Pilot Brands (live + waiting to start), each brand once
+// (bdBrandPartners over the app brand book, as section 01 reads it). Kept 30
+// minutes because the push runs every 15. Until 2026-12-11 it was Active
+// Brands alone, read through the chat's BD Tracker summary.
 async function intranetActiveBrands(env, today) {
-  const s = await kvCachedFetch(env, 'intranet_active_v1_' + today, INTRANET_CACHE_SEC, async () => {
-    const x = await chatToolBdSummary(env);
-    if (!x || x.error || !Number.isFinite(x.activeBrands)) throw new Error((x && x.error) || 'no Active Brands in the BD Tracker summary');
-    return { n: x.activeBrands, recurly: x.source === 'Recurly', asOf: x.asOf };
+  const s = await kvCachedFetch(env, 'intranet_active_v2_' + today, INTRANET_CACHE_SEC, async () => {
+    const app = await fetchBdApp(env, { lite: true });
+    if (!app || !app.brands || !app.brands.length) throw new Error('the BD Tracker brand book came back empty');
+    const p = bdBrandPartners(app.brands, app.meta, true);
+    p.conv = intranetPilotConversion(app.brands, today);
+    console.log('intranet push: Brand Partners ' + p.n + ' = ' + p.active + ' active + ' + p.pilotsLive + ' live pilots + '
+      + p.pilotsWaiting + ' waiting to start - ' + p.overlap + ' counted in both' + (p.recurly ? '' : ' (Recurly not read: the app’s active state)'));
+    return Object.assign(p, { asOf: (app.meta && app.meta.generatedAt) || new Date().toISOString() });
   });
-  if (!s) throw new Error('the BD Tracker summary could not be read');
+  if (!s || !Number.isFinite(s.n)) throw new Error('the BD Tracker brand book could not be read');
   let hist = {};
   try { kvOp(); hist = (await env.CONTENT_STORE.get(INTRANET_ACTIVE_HIST, 'json')) || {}; } catch (_) { hist = {}; }
-  // Only Recurly's count goes into the history: when Recurly could not be read
-  // the summary falls back to the app's own count, a different basis that would
-  // skew next month's delta.
+  // Only a count on Recurly's basis goes into the history: when Recurly could
+  // not be read the book falls back to the app's own active state, a different
+  // basis that would skew next month's delta.
   const h = intranetActiveHistory(hist, today, s.recurly ? s.n : null);
   if (s.recurly) {
     try { kvOp(); await env.CONTENT_STORE.put(INTRANET_ACTIVE_HIST, JSON.stringify(h.hist)); }
-    catch (e) { console.warn('intranet push: Active Brands history not saved —', e && e.message); }
+    catch (e) { console.warn('intranet push: Brand Partners history not saved —', e && e.message); }
   }
-  return { n: s.n, prev: h.prev, asOf: s.asOf };
+  // pilots, conv and ids ride along for pilot_brands_active,
+  // pilot_conversion_pct and the widget brand counts.
+  return { n: s.n, prev: h.prev, asOf: s.asOf, pilots: s.pilotsLive + s.pilotsWaiting, conv: s.conv || null, ids: s.ids || [] };
+}
+
+// Pilot conversion (pilot_conversion_pct, 2026-12-11): of the paid pilots that
+// ENDED in the window (rolled over, opted out or canceled: the brand book's
+// pilotHist `to`, an Eastern day), the share that rolled over. A rolled-over
+// pilot is a paying customer (Alex, 2026-11-11, the BD Tracker's rule). The
+// same brands as Pilot Brands: test accounts and demo/test names left out.
+// The 90 days through today, and the 90 before them for the delta.
+function intranetPilotConversion(brands, today) {
+  const a = intranetDay(today, -90), b = intranetDay(today, -180);
+  const o = { ended: 0, converted: 0, prevEnded: 0, prevConverted: 0 };
+  for (const x of brands || []) {
+    if (_baIsTest(x) || /(demo|test)/i.test(String(x.name || ''))) continue;
+    for (const p of x.pilotHist || []) {
+      const d = String(p.to || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > today || d <= b) continue;
+      const won = p.status === 'rolled_over';
+      if (d > a) { o.ended++; if (won) o.converted++; }
+      else { o.prevEnded++; if (won) o.prevConverted++; }
+    }
+  }
+  return o;
+}
+
+// Brand Partners with a widget live (widget_brands_live) and with ClinicianAI
+// live (clinicianai_brands). "Live" is the Billing tab's rule (BD_WF_WIDGET_SQL):
+// a widget type is live on a day it had 10+ viewers. Here, on any day of the
+// last 30 complete days; any widget type for the first, ClinicianAI's gpt
+// widgets for the second. Counted among today's Brand Partners (`ids`: app
+// brand ids, which the usage table's brand_id is). `y` is fmt() output.
+function intranetWidgetBrandsSql(from, y) {
+  return `select brand_id::varchar as brand_key, max(iff(usage_type like 'widget_view:gpt%', 1, 0)) as cai
+from analytics_production.intermediate.int_daily_widget_usage
+where usage_type like 'widget_view:%' and users >= 10 and day >= '${from}'::date and day <= '${y}'::date
+group by 1`;
+}
+async function intranetWidgetBrands(env, ids) {
+  const y = fmt(yesterdayET()), from = intranetDay(y, -29);
+  const d = await kvCachedFetch(env, 'intranet_wbrands_v1_' + y, INTRANET_CACHE_SEC, async () => {
+    const t0 = new Date().toISOString();
+    const rows = await mbQuery(env, intranetWidgetBrandsSql(from, y));
+    if (!rows.length) throw new Error('no live widgets came back');
+    return { live: rows.map(x => String(x.BRAND_KEY)), cai: rows.filter(x => Number(x.CAI) === 1).map(x => String(x.BRAND_KEY)), asOf: t0 };
+  });
+  if (!d || !Array.isArray(d.live)) throw new Error('the live widget query failed');
+  const partner = new Set((ids || []).map(String));
+  if (!partner.size) throw new Error('no Brand Partners to count');
+  return { live: d.live.filter(k => partner.has(k)).length, cai: d.cai.filter(k => partner.has(k)).length, asOf: d.asOf };
+}
+
+// Clinician reviews: the Brand Category Dashboard's "reviews written" (its All
+// categories view, SKN_MB_SQL_T 'reviewed'): notes shared or approved on any
+// product, dated by CREATED_AT in Eastern time. Snowflake's nightly copy runs
+// through yesterday, so this month counts the 1st to yesterday and last month
+// the same days. Products reviewed = products with at least one. "30 days
+// ago" = as the counts stood then, for the all-time deltas. The dates are
+// always fmt() / intranetDay() output, never request input.
+function intranetReviewsSql(cf, ct, pf, pt, ago) {
+  return `with n as (select n.HEALTH_BRAND_PRODUCT_ID pid, convert_timezone('UTC', 'America/New_York', n.CREATED_AT)::date d
+  from STAGING.STG_NOTES n join STAGING.STG_PRODUCTS p on p.ID = n.HEALTH_BRAND_PRODUCT_ID
+  where n.STATUS in ('shared', 'approved'))
+select count(*) as total, sum(iff(d <= '${ago}'::date, 1, 0)) as total_30d_ago,
+  sum(iff(d >= '${cf}'::date and d <= '${ct}'::date, 1, 0)) as mtd,
+  sum(iff(d >= '${pf}'::date and d <= '${pt}'::date, 1, 0)) as mtd_prior,
+  count(distinct pid) as products, count(distinct iff(d <= '${ago}'::date, pid, null)) as products_30d_ago
+from n`;
+}
+async function intranetReviews(env, w, today) {
+  const d = await kvCachedFetch(env, 'intranet_reviews_v1_' + today, INTRANET_CACHE_SEC, async () => {
+    const t0 = new Date().toISOString();
+    const y = intranetDay(today, -1);
+    const sql = intranetReviewsSql(w.current.from, y, w.prior.from, intranetDay(w.prior.to, -1), intranetDay(y, -30));
+    const x = (await mbQuery(env, sql))[0] || {};
+    const o = { total: Number(x.TOTAL), total30: Number(x.TOTAL_30D_AGO), mtd: Number(x.MTD), mtdPrior: Number(x.MTD_PRIOR),
+      products: Number(x.PRODUCTS), products30: Number(x.PRODUCTS_30D_AGO), asOf: t0 };
+    if (!(o.total > 0)) throw new Error('no reviews came back');
+    return o;
+  });
+  if (!d) throw new Error('the reviews query failed');
+  return d;
+}
+
+// Website visitors and demo clicks over the last 30 complete days and the 30
+// before: the Brand Dashboard's Visitors (GA4 users) and Demo clicks (its
+// click_schedule_demo_button conversion), read the way /api/data reads them
+// (fetchGA4 + processGA4). The rate is the funnel's: clicks ÷ visitors.
+// windsorFetch answers a failure with no rows, so zero visitors is a failed read.
+async function intranetWebsite(env) {
+  if (!env.WINDSOR_API_KEY) throw new Error('Windsor is not configured');
+  const y = fmt(yesterdayET());
+  const d = await kvCachedFetch(env, 'intranet_web_v1_' + y, INTRANET_CACHE_SEC, async () => {
+    const t0 = new Date().toISOString();
+    const cur = processGA4(await fetchGA4(env.WINDSOR_API_KEY, intranetDay(y, -29), y));
+    if (!(cur.users > 0)) throw new Error('GA4 returned no visitors');
+    const prev = processGA4(await fetchGA4(env.WINDSOR_API_KEY, intranetDay(y, -59), intranetDay(y, -30)));
+    const ok = prev.users > 0;
+    return { users: cur.users, clicks: cur.demoClicks, prevUsers: ok ? prev.users : null, prevClicks: ok ? prev.demoClicks : null, asOf: t0 };
+  });
+  if (!d) throw new Error('the GA4 read failed');
+  return d;
 }
 
 // Widget impressions: every widget view (sticker, quant, brand, ClinicianAI,
@@ -14178,8 +14377,10 @@ async function intranetClinicians(env, today) {
   return d;
 }
 
-// Regular Demos this month and over the same days last month: the Brand
-// Dashboard's Key Metrics headline (processScheduledContacts' regularTotal).
+// Regular Demos (regularTotal, the Key Metrics headline) and Demos Booked
+// (total: contacts created with a demo set, webinars left out, the "Demos
+// Booked" card) this month and over the same days last month, from one
+// processScheduledContacts pass each, as the Brand Dashboard counts them.
 async function intranetRegularDemos(env, w) {
   const tok = env.HUBSPOT_TOKEN;
   if (!tok) throw new Error('HubSpot is not configured');
@@ -14187,7 +14388,8 @@ async function intranetRegularDemos(env, w) {
   const cur = await fetchScheduledContacts(tok, w.current.from, w.current.to);
   const prior = await fetchScheduledContacts(tok, w.prior.from, w.prior.to);
   if (cur.partial || prior.partial) throw new Error('a HubSpot read came back short');
-  return { cur: processScheduledContacts(cur).regularTotal, prior: processScheduledContacts(prior).regularTotal, asOf: t0 };
+  const pc = processScheduledContacts(cur), pp = processScheduledContacts(prior);
+  return { cur: pc.regularTotal, prior: pp.regularTotal, booked: pc.total, bookedPrior: pp.total, asOf: t0 };
 }
 
 // Clinician Sign Ups this month and over the same days last month: the
@@ -14303,11 +14505,15 @@ async function intranetGather(env) {
   // Only the reads a metric being sent needs (paused metrics cost nothing).
   const on = (...keys) => keys.some(k => INTRANET_METRICS.some(m => m.key === k));
   const r = {};
-  if (on('active_brands')) r.active = await read('Active Brands', () => intranetActiveBrands(env, today));
+  if (on('active_brands', 'pilot_brands_active', 'pilot_conversion_pct', 'widget_brands_live', 'clinicianai_brands')) r.active = await read('Brand Partners', () => intranetActiveBrands(env, today));
   if (on('clinicians_in_network')) r.clinicians = await read('Clinicians in Network', () => intranetClinicians(env, today));
   if (on('widget_views_total', 'widget_views_30d')) r.widgets = await read('widget views', () => intranetWidgetViews(env));
-  if (on('brand_demos_goal_pct')) r.demos = await read('Regular Demos', () => intranetRegularDemos(env, w));
-  if (on('clinician_signups_goal_pct')) r.signups = await read('Clinician Sign Ups', () => intranetClinicianSignUps(env, w, today));
+  if (on('brand_demos_goal_pct', 'demos_booked_mtd')) r.demos = await read('brand demos', () => intranetRegularDemos(env, w));
+  if (on('clinician_signups_goal_pct', 'clinician_signups_mtd')) r.signups = await read('Clinician Sign Ups', () => intranetClinicianSignUps(env, w, today));
+  if (on('reviews_submitted_mtd', 'reviews_total', 'products_reviewed_total')) r.reviews = await read('clinician reviews', () => intranetReviews(env, w, today));
+  // Counted among today's Brand Partners, so it needs that read.
+  if (on('widget_brands_live', 'clinicianai_brands')) r.widgetBrands = r.active ? await read('live widget brands', () => intranetWidgetBrands(env, r.active.ids)) : null;
+  if (on('website_visitors_30d', 'demo_click_rate_30d')) r.web = await read('website visitors', () => intranetWebsite(env));
   if (on('brands_signed_mtd', 'signed_per_demo_pct')) {
     const book = await read('the sign book', async () => {
       const b = await fetchSignBook(env, false);
