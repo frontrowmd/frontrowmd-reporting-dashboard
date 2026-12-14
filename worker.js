@@ -4772,7 +4772,8 @@ function signBookRows(deals, app) {
     // counts as Churned, as on the page (Alex, 2026-12-14). Rows cached before this have neither.
     const rk = x => (x.dealstage === 'closedwon' || SIGN_BOOK_CHURN_STAGES.indexOf(x.dealstage) >= 0) ? 1 : 0;
     const top = bd.slice().sort((x, y) => rk(y) - rk(x) || String(y.closedate || y.createdate || '').localeCompare(String(x.closedate || x.createdate || '')))[0];
-    const s = top && SIGN_BOOK_CHURN_STAGES.indexOf(top.dealstage) >= 0 ? 1 : 0;
+    // s: 'c' churn stage, 'w' closed won, 0 neither (rows cached on 2026-12-14 before this used 1 for 'c').
+    const s = !top ? 0 : SIGN_BOOK_CHURN_STAGES.indexOf(top.dealstage) >= 0 ? 'c' : top.dealstage === 'closedwon' ? 'w' : 0;
     rows.push({ d, dch, a: a ? 1 : 0, m: Math.round(m * 100) / 100, p: p ? 1 : 0, c: c ? 1 : 0, w, t: tt, h, k, n: String(b.name || '').slice(0, 120), id: String(b.id), s });
   }
   // Signed HubSpot deals that reach NO app brand (signed, but no brand in the
@@ -12089,7 +12090,7 @@ const CHAT_SYSTEM = `You answer questions about Frontrow's internal growth dashb
 - Qualification rate (Brand Dashboard): Qualified Demos / (Qualified Demos + disqualified demos) x 100. Disqualified demos are held demos whose outcome was recorded as disqualified (too early, too small, not a fit); demos not yet evaluated and no-shows are not in it. It is not Qualified Demos / Regular Demos.
 - BD Tracker Active Brands / Current MRR / ARR: today's totals from Recurly (or the app's own count when Recurly could not be read).
 - Ad tables: spend, impressions, clicks, platform conversions ("demos" here are the platform's own conversion counts), and UTM-attributed outcomes. At CHANNEL level, qualified = held demos matched by UTM (pre-launch not excluded, so it differs from the Brand Dashboard's Qualified Demos) and CPQD = spend / those. At campaign, ad set and creative level, qualified = UTM-matched demos whose outcome is recorded as Qualified (the page's Qual column), so rows do not add up to the channel figure, and spendPerQualified is spend / that row figure (not a dashboard number; say so if you use it). Most ad sets outside LinkedIn have no qualified figure. CPD = spend / platform conversions. Total ad spend excludes the Clinician channel (clinician recruiting), as the dashboards do.
-- Churned brands: a brand is churned when its Churn Status is exactly "Churned" (Paused is reported apart; "Churned (inferred)" is not a churn), dated by the Billing tab's Churn Month column (the last month invoiced). "Churned since September" means churn month September or later (from_month), not brands first invoiced since September (that is the First Month filter). Use churn_waterfall for churn questions. Billing / retention view (BD Tracker Billing tab): Retention = share of each first-invoice cohort still active by month (Never Implemented brands excluded, as on the page). Invoiced amounts are net of credits, complete months only. This is a billing view and differs from Signed Brands, which counts signings.
+- Churned brands: a brand is churned when its Churn Status is exactly "Churned" (Paused is reported apart; there is no "(inferred)" status, the HubSpot deal stage comes first; never-paid brands are not churns), dated by the Billing tab's Churn Month column (the last month invoiced). "Churned since September" means churn month September or later (from_month), not brands first invoiced since September (that is the First Month filter). Use churn_waterfall for churn questions. Billing / retention view (BD Tracker Billing tab): Retention = share of each first-invoice cohort still active by month (Never Implemented brands excluded, as on the page). Invoiced amounts are net of credits, complete months only. This is a billing view and differs from Signed Brands, which counts signings.
 - Clinician figures come from the Clinician Funnel card for a range (cohort on each deal's create date).
 
 ## Known data caveats (state the relevant ones)
@@ -12350,16 +12351,18 @@ const _wfChurnMonth = b => { if (!_wfChurned(b)) return ''; const m = b.li || b.
 const _wfIsNI = b => b.impl === false || (_wfChurned(b) && b.ty === 'Never Implemented');
 const _wfPct = p => p == null ? null : Math.round(p * 1000) / 10;
 // The chat's churn (Alex, 2026-11-27): a brand is churned when its Churn Status
-// is exactly "Churned" (Paused counted apart; "Churned (inferred)" and Active
-// are not churns), dated by the Billing tab's own Churn Month column: the last
+// is exactly "Churned" (Paused counted apart). Since 2026-12-14 there is no
+// "(inferred)" status: the HubSpot deal stage comes first (chatWfHsStage), and a
+// never-paid brand (every invoice credited, x 'credited') is not a churn, as the
+// page's cards leave it out. Dated by the Billing tab's own Churn Month column: the last
 // month invoiced (never before the first). The record's CHURN_MONTH (hsCh) is
 // returned for reference only. The Retention view keeps the page's W2 rules.
-const _wfIsChurnedSt = b => String(b.st || '').trim().toLowerCase() === 'churned';
+const _wfIsChurnedSt = b => b.x !== 'credited' && String(b.st || '').trim().toLowerCase() === 'churned';
 const _wfIsPausedSt = b => /pause/i.test(b.st || '');
 const _wfStMonth = b => { const m = b.li || b.fm || ''; return (b.fm && m < b.fm) ? b.fm : m; };
 function chatWfAugment(d) {
   const months = d.months || [], last = months[months.length - 1];
-  const brands = (d.brands || []).map(b => Object.assign({}, b));
+  const brands = (d.brands || []).map(b => Object.assign({}, b, { st: String(b.st || '').replace(/\s*\(inferred\)\s*$/i, '') }));   // never "(inferred)" (2026-12-14)
   const cur = d.current;
   const curM = (cur && !cur.error && cur.byKey && cur.m && cur.m > last) ? cur.m : '';
   if (curM) {
@@ -12370,7 +12373,7 @@ function chatWfAugment(d) {
       const c = cur.byKey[k];
       const x = c.fg === curM ? 'new' : !c.fg ? 'credited' : 'other';
       const fm = x === 'new' ? curM : (c.fg || c.fa);
-      brands.push({ k, n: c.n || ('Brand ' + k), src: 'Recurly', st: c.live ? 'Active' : x === 'new' ? 'Active (inferred)' : 'Churned (inferred)',
+      brands.push({ k, n: c.n || ('Brand ' + k), src: 'Recurly', st: c.live || x === 'new' ? 'Active' : 'Churned',
         pil: c.pilot ? (c.plan ? 'Pilot (converted)' : 'Pilot (not converted)') : '', li: '', mi: 0, impl: null, ty: '', it: '', ss: '', fm,
         a: months.map(m => (x !== 'new' && m >= fm) ? 0 : null), cur: c.v, x });
     });
@@ -12406,22 +12409,22 @@ async function chatWfAppPilots(env) {
     return m;
   } catch (e) { console.error('chat pilots: app book failed:', (e && e.message) || e); return null; }
 }
-// The Billing tab's HubSpot rule (Alex, 2026-12-14): a brand Metabase does not call Active or
-// Churned whose HubSpot deal is in a churn STAGE counts as Churned. Deal stages come from the
-// cached sign book (rows id + s); it is never built here (too slow for a chat turn), so with no
-// cached book the statuses stay Metabase's and the result says so. Returns the number changed,
-// or null when the book was not cached.
+// The Billing tab's status rule (Alex, 2026-12-14): the HubSpot deal stage FIRST (churn stage =
+// Churned, Closed Won = Active), else the card's status without "(inferred)". Deal stages come
+// from the cached sign book (rows id + s); it is never built here (too slow for a chat turn), so
+// with no cached book the statuses stay the card's and the result says so. Returns
+// {churned, active} = how many the stage changed, or null when the book was not cached.
 async function chatWfHsStage(env, brands) {
   let book = null;
   for (const k of [SIGN_BOOK_KV, SIGN_BOOK_LAST]) {
     try { kvOp(); const h = await env.CONTENT_STORE.get(k, 'json'); if (h && h.data && Array.isArray(h.data.rows) && h.data.rows.some(r => r.id)) { book = h.data.rows; break; } } catch (_) { /* next */ }
   }
   if (!book) return null;
-  const ch = {}; book.forEach(r => { if (r.id && r.s) ch[r.id] = 1; });
-  let n = 0;
-  brands.forEach(b => { const st = String(b.st || '').trim();
-    if (/^active/i.test(st) || /^churned$/i.test(st) || !ch[String(b.k)]) return;
-    b.stMetabase = st; b.st = 'Churned'; n++; });
+  const sg = {}; book.forEach(r => { if (r.id && r.s) sg[r.id] = r.s === 1 ? 'c' : r.s; });
+  const n = { churned: 0, active: 0 };
+  brands.forEach(b => { const g = sg[String(b.k)], st = g === 'c' ? 'Churned' : g === 'w' ? 'Active' : b.st;
+    if (st === b.st) return;
+    b.stCard = b.st; b.st = st; n[st === 'Churned' ? 'churned' : 'active']++; });
   return n;
 }
 async function chatToolChurnWaterfall(env, input) {
@@ -12443,8 +12446,8 @@ async function chatToolChurnWaterfall(env, input) {
   const ff = mo(input.first_month_from), ft = mo(input.first_month_to);
   if (ff || ft) list = list.filter(b => b.fm && (!ff || b.fm >= ff) && (!ft || b.fm <= ft));
   const meta = { asOf: (d.meta && d.meta.asOf) || new Date(hit.t).toISOString(), stale: d.stale ? (d.stale.asOf || true) : undefined,
-    hubspotStageRule: hsN == null ? 'HubSpot deal stages were not cached, so Churn Status is Metabase\u2019s (the Billing tab overrides it: a brand whose HubSpot deal is in a churn stage counts as Churned)'
-      : 'Churn Status follows the HubSpot deal stage as on the Billing tab: ' + hsN + ' brand' + (hsN === 1 ? '' : 's') + ' Metabase calls Paused (or similar) are counted as Churned because the deal is in a churn stage',
+    hubspotStageRule: hsN == null ? 'HubSpot deal stages were not cached, so Churn Status is the card\u2019s (the Billing tab puts the HubSpot deal stage first)'
+      : 'Churn Status follows the HubSpot deal stage first, as on the Billing tab (churn stage = Churned, Closed Won = Active; no such deal = the card\u2019s status, never \u201c(inferred)\u201d): ' + hsN.churned + ' changed to Churned, ' + hsN.active + ' to Active',
     lastCompleteMonth: last, pilots: input.pilots === 'excl' ? 'unconverted pilots excluded' : 'pilots included',
     firstMonthFilter: (ff || ft) ? { from: ff || null, to: ft || null, note: 'Only brands first invoiced in this range (the page\u2019s First Month filter), not brands that churned in it.' } : undefined };
   if (view === 'retention') {
@@ -12485,7 +12488,7 @@ async function chatToolChurnWaterfall(env, input) {
         monthsUntilChurn: b.fm ? _wfDiff(b.fm, _wfStMonth(b)) : null, totalInvoiced: Math.round((b.a || []).reduce((s, v) => s + (v || 0), 0) * 100) / 100, pilot: b.pil || null }))
       .sort((x, y) => x.churnMonth.localeCompare(y.churnMonth) || String(x.name).localeCompare(String(y.name)));
     const MAX = 150;
-    return Object.assign(meta, { view: 'churned_brands', from: fromM, to: toM, rule: 'Churned = Churn Status exactly "Churned" (Paused listed apart; "Churned (inferred)" is not a churn), dated by the Billing tab\u2019s Churn Month column (the last month invoiced). recordChurnMonth is the HubSpot / Metabase churn month, for reference.',
+    return Object.assign(meta, { view: 'churned_brands', from: fromM, to: toM, rule: 'Churned = Churn Status exactly "Churned" (Paused listed apart; never-paid brands are not churns), dated by the Billing tab\u2019s Churn Month column (the last month invoiced). recordChurnMonth is the HubSpot / Metabase churn month, for reference.',
       count: rows.length, churned: rows.filter(r => !/pause/i.test(r.status)).length, paused: rows.filter(r => /pause/i.test(r.status)).length,
       brands: rows.length > MAX ? rows.slice(0, MAX).concat([{ name: '…and ' + (rows.length - MAX) + ' more' }]) : rows });
   }
@@ -12507,8 +12510,8 @@ async function chatToolChurnWaterfall(env, input) {
     return { month: m, invoiced: Math.round(inv * 100) / 100, brandsInvoiced: n, churned: chN, paused: paN };
   }).filter(Boolean);
   const sumCur = list.reduce((s, b) => s + (b.cur != null ? b.cur : 0), 0);
-  return Object.assign(meta, { view: 'summary', rule: 'Churned = Churn Status exactly "Churned", dated by the Billing tab\u2019s Churn Month column (the last month invoiced); Paused apart; "Churned (inferred)" (Recurly-only brands with no plan) is not counted as churned. The Billing tab\u2019s Churned tile also counts the inferred ones, so it reads higher. Amounts are net invoiced (credits included); complete months only.',
-    brands: list.length, active, activeNotInvoiced2Months: stale, churned: ch, paused: pa, churnedInferredNotCounted: inf, pilotBrands: pil, pilotLive: pilLive, pilotWaitingToStart: pilLive == null ? null : pil - pilLive,
+  return Object.assign(meta, { view: 'summary', rule: 'Churned = Churn Status exactly "Churned", dated by the Billing tab\u2019s Churn Month column (the last month invoiced); Paused apart; never-paid brands (every invoice credited) are not counted as churned, as the Billing tab\u2019s cards leave them out. Amounts are net invoiced (credits included); complete months only.',
+    brands: list.length, active, activeNotInvoiced2Months: stale, churned: ch, paused: pa, neverPaidNotCounted: inf, pilotBrands: pil, pilotLive: pilLive, pilotWaitingToStart: pilLive == null ? null : pil - pilLive,
     pilotRule: appPil ? 'App pilot status: live + waiting to start (deposit paid / collecting data), as the Billing tab\u2019s Pilot card' : 'App pilot status could not be read: brands that paid a pilot fee',
     newThisMonth: list.filter(b => b.x === 'new').length, notInMetabase: list.filter(b => b.x === 'credited' || b.x === 'other').length,
     byMonth, currentMonthSoFar: curM ? { month: curM, invoiced: Math.round(sumCur * 100) / 100, brandsInvoiced: list.filter(b => b.cur != null && b.cur >= 0.01).length, note: 'Recurly only, approximate' } : null });

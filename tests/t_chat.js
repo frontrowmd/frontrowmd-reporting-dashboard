@@ -300,9 +300,9 @@ ck('over the daily limit: 429 with a reason',[lim.status,(await lim.json()).code
    delete kvW['chat_wfpil_v1'];
    // HubSpot deal stage wins over Metabase Paused, as the Billing tab (Alex, 2026-12-14).
    ck('  no cached sign book: Metabase status stands and the rule says so',[ap.paused,/were not cached/.test(ap.hubspotStageRule)],[1,true]);
-   kvW['sign_book_v9']=JSON.stringify({t:Date.now(),data:{rows:[{id:'c',s:1},{id:'a',s:1},{id:'b',s:0}]}});
+   kvW['sign_book_v9']=JSON.stringify({t:Date.now(),data:{rows:[{id:'c',s:1},{id:'a',s:'c'},{id:'b',s:'w'},{id:'e',s:0}]}});
    {const hs=await W.chatToolChurnWaterfall(envW,{view:'summary',from_month:'2026-07'});
-    ck('  Gamma (Paused, deal in a churn stage) counts as Churned; Active Alpha untouched',[hs.paused,hs.churned,hs.active,/1 brand Metabase calls Paused/.test(hs.hubspotStageRule)],[0,3,3,true]);
+    ck('  deal stage first: Gamma (Paused) and Alpha (Active) with churn-stage deals are Churned, Beta (Churned) with a Closed Won deal is Active',[hs.paused,hs.churned,hs.active,/2 changed to Churned, 1 to Active/.test(hs.hubspotStageRule)],[0,3,3,true]);
     const hc=await W.chatToolChurnWaterfall(envW,{view:'churned_brands',from_month:'2026-08',to_month:'2026-09'});
     ck('  ...and lists as Churned',hc.brands.find(b=>b.name==='Gamma').status,'Churned');
     ck('  the cached payload still says Paused',JSON.parse(kvW['bd_waterfall_v11']).data.brands.find(b=>b.k==='c').st,'Paused');}
@@ -314,12 +314,16 @@ ck('over the daily limit: 429 with a reason',[lim.status,(await lim.json()).code
     {k:'d3',n:'Pausy',st:'Paused',fm:'2026-07',li:'2026-09',hsCh:'2026-10',impl:true,a:[10,10,10,null]}],
     current:{m:'2026-11',byKey:{q:{v:0,n:'Inferred Co',fg:'2026-09',live:0}}}}});
   const s2=await W.chatToolChurnWaterfall(envW,{view:'summary',from_month:'2026-07'});
-  ck('churned counts Churn Status "Churned" only; inferred is not counted',[s2.churned,s2.paused,s2.churnedInferredNotCounted],[2,1,1]);
-  ck('  each dated by the page\u2019s Churn Month column (last invoiced month)',s2.byMonth.map(m=>[m.month,m.churned,m.paused]),[['2026-07',0,0],['2026-08',1,0],['2026-09',0,1],['2026-10',0,0]]);
+  ck('churned counts Churn Status "Churned"; no "(inferred)": a Recurly-only brand with no live sub is Churned (2026-12-14)',[s2.churned,s2.paused,s2.neverPaidNotCounted],[3,1,0]);
+  ck('  each dated by the page\u2019s Churn Month column (last invoiced month)',s2.byMonth.map(m=>[m.month,m.churned,m.paused]),[['2026-07',0,0],['2026-08',1,0],['2026-09',1,1],['2026-10',0,0]]);
+  {const b=JSON.parse(kvW['bd_waterfall_v11']);b.data.current.byKey.q.fg='';b.data.current.byKey.q.fa='2026-09';kvW['bd_waterfall_v11']=JSON.stringify(b);
+   const s4=await W.chatToolChurnWaterfall(envW,{view:'summary',from_month:'2026-07'});
+   ck('  a never-paid brand (every invoice credited) is not a churn, as the page\u2019s cards',[s4.churned,s4.neverPaidNotCounted],[2,1]);
+   b.data.current.byKey.q.fg='2026-09';kvW['bd_waterfall_v11']=JSON.stringify(b);}
   const c2=await W.chatToolChurnWaterfall(envW,{view:'churned_brands',from_month:'2024-01',to_month:'2026-10'});
   ck('  the record\u2019s own churn month comes along for reference',c2.brands.filter(b=>b.name==='Doveras').map(b=>[b.churnMonth,b.recordChurnMonth]),[['2024-12','2026-09']]);
   const c3=await W.chatToolChurnWaterfall(envW,{view:'churned_brands',from_month:'2024-01',to_month:'2026-10',first_month_from:'2026-07'});
-  ck('the First Month filter keeps only brands first invoiced in the range',[c3.brands.map(b=>b.name).sort(),!!c3.firstMonthFilter],[['Lastbill','Pausy'],true]);
+  ck('the First Month filter keeps only brands first invoiced in the range',[c3.brands.map(b=>b.name).sort(),!!c3.firstMonthFilter],[['Inferred Co','Lastbill','Pausy'],true]);
 }
 
 // ── 6b. Saved chats ─────────────────────────────────────────────────────

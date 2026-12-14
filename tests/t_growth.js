@@ -85,8 +85,8 @@ let pass=0,fail=0;const ck=(n,g,w)=>{const ok=JSON.stringify(g)===JSON.stringify
     {id:'d9',dealstage:'closedlost',closedate:'2026-02-06T15:00:00Z',companyId:'100',dealname:'Alpha upsell'}];
   W.FX=FX;W.FD=FD;
   const cnt=(f,to)=>run(`signBookCount(signBookRows(FD,FX),'${f}','${to}')`);
-  ck('sign book rows carry the app brand id and s = its latest closed-won / churn-stage deal is churned (the chat\u2019s HubSpot stage rule)',
-    run(`signBookRows(FD.concat([{id:'dc',dealstage:'3453925110',closedate:'2026-03-01T15:00:00Z',companyId:'300',dealname:'Gone'},{id:'dl',dealstage:'3453925110',closedate:'2025-06-01T15:00:00Z',companyId:'100',dealname:'Alpha old'}]),FX).filter(r=>r.id==='1'||r.id==='3').map(r=>[r.id,r.s])`),[['1',0],['3',1]]);
+  ck('sign book rows carry the app brand id and s = the stage of its latest closed-won / churn-stage deal: w or c (the chat\u2019s deal-stage-first rule)',
+    run(`signBookRows(FD.concat([{id:'dc',dealstage:'3453925110',closedate:'2026-03-01T15:00:00Z',companyId:'300',dealname:'Gone'},{id:'dl',dealstage:'3453925110',closedate:'2025-06-01T15:00:00Z',companyId:'100',dealname:'Alpha old'}]),FX).filter(r=>r.id==='1'||r.id==='3').map(r=>[r.id,r.s])`),[['1','w'],['3','c']]);
   const sc=[cnt('2026-01-01','2026-01-31'),cnt('2026-02-01','2026-02-10')];
   ck('sign book per range: active + pilots among brands signed in it; churned counted apart; test, unpaid-pilot and lost deals out; Eastern close day; name join',
     sc,[{active:2,pilots:1,signed:3,churned:1,every:4,mrr:200},{active:2,pilots:0,signed:2,churned:0,every:2,mrr:150}]);

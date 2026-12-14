@@ -538,20 +538,21 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    {const kv=l=>(x.match(new RegExp('bd-wf-kpi-l">'+l+'</div><div class="bd-wf-kpi-v">([\\d,]+)</div><div class="bd-wf-kpi-c">= ([^]*?)</div>'))||[]).slice(1).map(s=>s.replace(/<[^>]+>/g,''));
     const pz=P.BD.wf.brands.find(b=>b.k==='5');
     P._bdWfJoin={byBrand:{'5':[{id:'555',dealname:'Paused deal',dealstage:'3453925110',brand_status:'Churned',closedate:'2025-02-01'}]}};x=P._bdWfRender();
-    ck('HubSpot churned wins over Metabase Paused (BOND, Alex 2026-12-14): Paused Co moves to Churned',[pz.st,pz._st0,kv('Paused')[0],kv('Churned')[0],/title="Churned deal stage in HubSpot; Metabase says Paused\. HubSpot wins\."/.test(x)],['Churned','Paused','0','3',true]);
+    ck('HubSpot churned wins over Metabase Paused (BOND, Alex 2026-12-14): Paused Co moves to Churned',[pz.st,pz._st0,kv('Paused')[0],kv('Churned')[0],/title="HubSpot deal stage Churned; Metabase says Paused\. The deal stage wins\."/.test(x)],['Churned','Paused','0','3',true]);
     P._bdWfJoin={byBrand:{'5':[{id:'555',dealstage:'3453925110',brand_status:'Paused',closedate:'2025-02-01'}]}};x=P._bdWfRender();
     ck('  deal stage decides, not brand_status: a churn-stage deal marked Paused is still Churned',pz.st,'Churned');
     P._bdWfJoin={byBrand:{'5':[{id:'555',dealstage:'closedwon',brand_status:'Churned',closedate:'2025-02-01'}]}};x=P._bdWfRender();
-    ck('  ...and a closed-won deal with brand_status Churned leaves Metabase\'s Paused',[pz.st,kv('Paused')[0]],['Paused','1']);
+    ck('  ...and a Closed Won deal (brand_status Churned) makes Metabase\'s Paused Active: deal stage first',[pz.st,pz._stHs,kv('Paused')[0]],['Active','closedwon','0']);
     P._bdWfJoin={byBrand:{'1':[{id:'1',dealstage:'3453925110',brand_status:'Churned'}]}};x=P._bdWfRender();
-    ck('  a Metabase Active brand is left alone',P.BD.wf.brands.find(b=>b.k==='1').st,'Active');}
+    ck('  a Metabase Active brand with a churned deal is Churned too (deal stage first)',P.BD.wf.brands.find(b=>b.k==='1').st,'Churned');
+    P._bdWfJoin=null;x=P._bdWfRender();ck('  no deal: the source status stands, "(inferred)" dropped',[pz.st,P._bdWfStBase('Active (inferred)'),P._bdWfStBase('Churned (inferred)')],['Paused','Active','Churned']);}
    P._bdWfJoin=null;P._bdWfRender();P.BD.wf=prev;}
   // This month so far + brands the card leaves out (Alex, 2026-11-24)
   {const W=JSON.parse(JSON.stringify(Object.assign({},d,{current:dCur})));W.brands.forEach(b=>{delete b._fl;delete b.cur;});P.BD.wf=W;P.bdWfReset();P._bdWfNI='incl';
    let x=R();const all=x;
    ck('the card’s brands plus the ones it leaves out: 5 + 2 = 7',W.brands.length,7);
    ck('  a brand first invoiced this month is added, marked new, active',(()=>{const b=W.brands.find(z=>z.k==='901');return [b.x,b.st,b.fm,b.cur];})(),['new','Active','2026-11',3000]);
-   ck('  a brand whose every invoice was credited is added and flagged',(()=>{const b=W.brands.find(z=>z.k==='902');return [b.x,b.fm,b.st,b._fl.map(f=>f.id)];})(),['credited','2026-03','Churned (inferred)',['credited-only']]);
+   ck('  a brand whose every invoice was credited is added and flagged',(()=>{const b=W.brands.find(z=>z.k==='902');return [b.x,b.fm,b.st,b._fl.map(f=>f.id)];})(),['credited','2026-03','Churned',['credited-only']]);
    // New pilots (Alex, 2026-11-27): a Pilot Initiation Fee has no Recurly subscription, so it read as churned.
    {const aw={months:['2026-09','2026-10'],brands:[],current:{m:'2026-11',byKey:{
       p1:{v:500,n:'New Pilot',fg:'2026-11',fa:'2026-11',live:0,pilot:1,plan:0},
@@ -560,9 +561,9 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
       c1:{v:-50,n:'Credited',fg:'',fa:'2026-08',live:0,pilot:0,plan:0},
       o1:{v:0,n:'Old Unjoined',fg:'2026-06',fa:'2026-06',live:0,pilot:1,plan:0}}}};
     P._bdWfAugment(aw);const by=k=>aw.brands.find(b=>b.k===k);
-    ck('  a NEW brand with no live sub is Active (inferred), not churned; pilots get the card\u2019s Pilot Status',
+    ck('  a NEW brand with no live sub is Active (never "(inferred)", 2026-12-14), not churned; pilots get the card\u2019s Pilot Status',
       [[by('p1').st,by('p1').pil,P._bdWfChurned(by('p1'))],[by('p2').st,by('p2').pil],[by('p3').st,by('p3').pil],[by('c1').st,by('o1').st,by('o1').pil]],
-      [['Active (inferred)','Pilot (not converted)',false],['Active',''],['Active','Pilot (converted)'],['Churned (inferred)','Churned (inferred)','Pilot (not converted)']]);
+      [['Active','Pilot (not converted)',false],['Active',''],['Active','Pilot (converted)'],['Churned','Churned','Pilot (not converted)']]);
     const fl=k=>P._bdWfFlagsOf(by(k),aw.months).map(f=>f.id);
     ck('  ...and pick up the same flags as a new brand with a live plan (nothing about churn or billing)',[fl('p1'),fl('p2')],[fl('p2'),fl('p2')]);}
    ck('W1 has a "Nov 26 so far" column with its totals',/>Nov 26 so far<\/th>/.test(x)&&/<td class="m cur">2<\/td>/.test(x)&&/<td class="m cur">4,000<\/td>/.test(x),true);
