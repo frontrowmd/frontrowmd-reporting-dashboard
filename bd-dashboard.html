@@ -1333,8 +1333,9 @@ function _bdWfIsPilotOnly(b){return /not converted/i.test(b.pil||'');}
 // bdWfCharges). MRR (Alex: "recurring invoiced"): Active = last complete month's
 // recurring; Pilot = the post-pilot plan price; Paused / Churned = the recurring of
 // their last invoiced month. ARR = MRR x 12. LTV = average invoiced to date per brand.
-// Status opens on Active (Alex, 2026-12-10); Reset returns to it, the chip's ✕ shows All.
-var BD_WF_KST_DEF='act';
+// Status opens on All (Alex, 2026-12-14; it opened on Active from 2026-12-10). Kept as a
+// constant so a default can come back without touching Reset or the filter badge.
+var BD_WF_KST_DEF='';
 var _bdWfPer='cur',_bdWfKst=BD_WF_KST_DEF;
 var BD_WF_KST={act:'Active',pil:'Pilot',pau:'Paused',chu:'Churned'};
 function bdWfSetPer(v){if((v!=='cur'&&v!=='lm')||_bdWfPer===v)return;_bdWfPer=v;_bdWfShow=BD_WF_PAGE;renderBD();}

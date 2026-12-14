@@ -136,7 +136,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
     innerWidth:1400,innerHeight:900,scrollY:0,history:{replaceState(){}}};
   P.window=P;P.self=P;P.TextEncoder=TextEncoder;P.Blob=Blob;vm.createContext(P);
   for(const s of scripts){try{vm.runInContext(s,P);}catch(e){console.log('script load error:',e.message);}}
-  ck('Status opens on Active (Alex, 2026-12-10)',[P._bdWfKst,P.BD_WF_KST_DEF],['act','act']);
+  ck('Status opens on All, no default filter (Alex, 2026-12-14)',[P._bdWfKst,P.BD_WF_KST_DEF],['','']);
   // The tests below were written for Status: All; they run with that default and the Active
   // default is tested on its own ("Status default" block).
   P.BD_WF_KST_DEF='';P._bdWfKst='';
