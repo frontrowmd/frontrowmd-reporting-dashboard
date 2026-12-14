@@ -1661,7 +1661,7 @@ function _bdWfSeg(label,inner){return '<span style="display:inline-flex;align-it
 function _bdWfAmt(v){var r=Math.round(v);return (r<0?'−':'')+Math.abs(r).toLocaleString();}
 function _bdWfStatusBadge(b){
   var st=b.st||'',c=/^active/i.test(st)?['#DCFCE7','#166534']:/pause/i.test(st)?['#FEF3C7','#92400E']:['#FEE2E2','#991B1B'];
-  return '<span class="bd-wf-st" style="background:'+c[0]+';color:'+c[1]+'">'+_bdEsc(st||'—')+'</span>';
+  return '<span class="bd-wf-st" style="background:'+c[0]+';color:'+c[1]+'"'+(b._stHs?' title="'+_bdEsc('Churned in HubSpot; Metabase says '+(b._st0||'—')+'. HubSpot wins.')+'"':'')+'>'+_bdEsc(st||'—')+'</span>';
 }
 function _bdWfBrandTip(b){
   var c=_bdWfChurnMonth(b);
@@ -1863,7 +1863,22 @@ function _bdWfPilConv(wf){
     if(!conv)b.pil='Pilot (not converted)';
   });
 }
+// HubSpot's status wins (Alex, 2026-12-14): a brand whose HubSpot deal is churned counts as
+// Churned even when Metabase's CHURN_STATUS says Paused (BOND: Paused in Metabase, deal Churned
+// since 2025-04). Churned = a churn stage or a churned brand_status, unless HubSpot itself says
+// Paused. Active rows in Metabase are left alone (none disagree; billing decides those). b._st0
+// keeps Metabase's value; b._stHs marks the override. Runs again when the deals load.
+var BD_WF_HS_CHURN_STAGES=['3453925110','3517067985'];
+function _bdWfHsChurned(d){if(!d)return false;var bs=d.brand_status||'';
+  if(/^paused/i.test(bs))return false;
+  return BD_WF_HS_CHURN_STAGES.indexOf(d.dealstage)>=0||/churn|ghosted/i.test(bs);}
+function _bdWfHsSync(wf){var ch=false;
+  (wf.brands||[]).forEach(function(b){if(b._st0===undefined)b._st0=b.st;
+    var hs=!/^active/i.test(b._st0||'')&&!/^churned$/i.test(b._st0||'')&&_bdWfHsChurned(_bdWfDealOf(b)),st=hs?'Churned':b._st0;
+    if(b.st!==st){b.st=st;ch=true;}b._stHs=hs;});
+  return ch;}
 function _bdWfFlagsAll(wf){
+  if(_bdWfHsSync(wf))wf._flagged=false;
   _bdWfAugment(wf);
   if(!wf._pilConv){_bdWfPilConv(wf);try{Object.defineProperty(wf,'_pilConv',{value:true,enumerable:false,writable:true,configurable:true});}catch(_){wf._pilConv=true;}}
   // Flags read Recurly state from BD.app too: redo them when it arrives.

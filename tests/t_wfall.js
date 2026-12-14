@@ -535,7 +535,15 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    x=P._bdWfRender();
    ck('W1 rows link to the brand’s HubSpot deal (closed-won preferred)',/Stay Co<span class="bd-wf-k">1 <a class="bd-wf-dl" href="https:\/\/app\.hubspot\.com\/contacts\/46815331\/record\/0-3\/777"/.test(x),true);
    ck('  a brand with no joined deal has no link',/Gone Co<span class="bd-wf-k">2<\/span>/.test(x),true);
-   P._bdWfJoin=null;P.BD.wf=prev;}
+   {const kv=l=>(x.match(new RegExp('bd-wf-kpi-l">'+l+'</div><div class="bd-wf-kpi-v">([\\d,]+)</div><div class="bd-wf-kpi-c">= ([^]*?)</div>'))||[]).slice(1).map(s=>s.replace(/<[^>]+>/g,''));
+    const pz=P.BD.wf.brands.find(b=>b.k==='5');
+    P._bdWfJoin={byBrand:{'5':[{id:'555',dealname:'Paused deal',dealstage:'3453925110',brand_status:'Churned',closedate:'2025-02-01'}]}};x=P._bdWfRender();
+    ck('HubSpot churned wins over Metabase Paused (BOND, Alex 2026-12-14): Paused Co moves to Churned',[pz.st,pz._st0,kv('Paused')[0],kv('Churned')[0],/title="Churned in HubSpot; Metabase says Paused\. HubSpot wins\."/.test(x)],['Churned','Paused','0','3',true]);
+    P._bdWfJoin={byBrand:{'5':[{id:'555',dealstage:'3453925110',brand_status:'Paused',closedate:'2025-02-01'}]}};x=P._bdWfRender();
+    ck('  HubSpot brand_status Paused keeps it Paused',[pz.st,kv('Paused')[0]],['Paused','1']);
+    P._bdWfJoin={byBrand:{'1':[{id:'1',dealstage:'3453925110',brand_status:'Churned'}]}};x=P._bdWfRender();
+    ck('  a Metabase Active brand is left alone',P.BD.wf.brands.find(b=>b.k==='1').st,'Active');}
+   P._bdWfJoin=null;P._bdWfRender();P.BD.wf=prev;}
   // This month so far + brands the card leaves out (Alex, 2026-11-24)
   {const W=JSON.parse(JSON.stringify(Object.assign({},d,{current:dCur})));W.brands.forEach(b=>{delete b._fl;delete b.cur;});P.BD.wf=W;P.bdWfReset();P._bdWfNI='incl';
    let x=R();const all=x;
