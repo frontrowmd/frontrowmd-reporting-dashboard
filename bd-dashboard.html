@@ -1661,7 +1661,7 @@ function _bdWfSeg(label,inner){return '<span style="display:inline-flex;align-it
 function _bdWfAmt(v){var r=Math.round(v);return (r<0?'−':'')+Math.abs(r).toLocaleString();}
 function _bdWfStatusBadge(b){
   var st=b.st||'',c=/^active/i.test(st)?['#DCFCE7','#166534']:/pause/i.test(st)?['#FEF3C7','#92400E']:['#FEE2E2','#991B1B'];
-  return '<span class="bd-wf-st" style="background:'+c[0]+';color:'+c[1]+'"'+(b._stHs?' title="'+_bdEsc('Churned in HubSpot; Metabase says '+(b._st0||'—')+'. HubSpot wins.')+'"':'')+'>'+_bdEsc(st||'—')+'</span>';
+  return '<span class="bd-wf-st" style="background:'+c[0]+';color:'+c[1]+'"'+(b._stHs?' title="'+_bdEsc('Churned deal stage in HubSpot; Metabase says '+(b._st0||'—')+'. HubSpot wins.')+'"':'')+'>'+_bdEsc(st||'—')+'</span>';
 }
 function _bdWfBrandTip(b){
   var c=_bdWfChurnMonth(b);
@@ -1865,13 +1865,12 @@ function _bdWfPilConv(wf){
 }
 // HubSpot's status wins (Alex, 2026-12-14): a brand whose HubSpot deal is churned counts as
 // Churned even when Metabase's CHURN_STATUS says Paused (BOND: Paused in Metabase, deal Churned
-// since 2025-04). Churned = a churn stage or a churned brand_status, unless HubSpot itself says
-// Paused. Active rows in Metabase are left alone (none disagree; billing decides those). b._st0
-// keeps Metabase's value; b._stHs marks the override. Runs again when the deals load.
+// since 2025-04). Churned = the deal is in a churn STAGE; brand_status is not read (Alex,
+// 2026-12-14: "use deal stage instead of brand status"). Active rows in Metabase are left alone
+// (none disagree; billing decides those). b._st0 keeps Metabase's value; b._stHs marks the
+// override. Runs again when the deals load.
 var BD_WF_HS_CHURN_STAGES=['3453925110','3517067985'];
-function _bdWfHsChurned(d){if(!d)return false;var bs=d.brand_status||'';
-  if(/^paused/i.test(bs))return false;
-  return BD_WF_HS_CHURN_STAGES.indexOf(d.dealstage)>=0||/churn|ghosted/i.test(bs);}
+function _bdWfHsChurned(d){return !!d&&BD_WF_HS_CHURN_STAGES.indexOf(d.dealstage)>=0;}
 function _bdWfHsSync(wf){var ch=false;
   (wf.brands||[]).forEach(function(b){if(b._st0===undefined)b._st0=b.st;
     var hs=!/^active/i.test(b._st0||'')&&!/^churned$/i.test(b._st0||'')&&_bdWfHsChurned(_bdWfDealOf(b)),st=hs?'Churned':b._st0;
