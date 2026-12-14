@@ -298,6 +298,15 @@ ck('over the daily limit: 429 with a reason',[lim.status,(await lim.json()).code
    const ax=await W.chatToolChurnWaterfall(envW,{view:'summary',pilots:'excl',from_month:'2026-07'});
    ck('  pilots excl drops the app pilots too (as the page)',[ax.brands,ax.pilotBrands],[3,0]);
    delete kvW['chat_wfpil_v1'];
+   // HubSpot deal stage wins over Metabase Paused, as the Billing tab (Alex, 2026-12-14).
+   ck('  no cached sign book: Metabase status stands and the rule says so',[ap.paused,/were not cached/.test(ap.hubspotStageRule)],[1,true]);
+   kvW['sign_book_v9']=JSON.stringify({t:Date.now(),data:{rows:[{id:'c',s:1},{id:'a',s:1},{id:'b',s:0}]}});
+   {const hs=await W.chatToolChurnWaterfall(envW,{view:'summary',from_month:'2026-07'});
+    ck('  Gamma (Paused, deal in a churn stage) counts as Churned; Active Alpha untouched',[hs.paused,hs.churned,hs.active,/1 brand Metabase calls Paused/.test(hs.hubspotStageRule)],[0,3,3,true]);
+    const hc=await W.chatToolChurnWaterfall(envW,{view:'churned_brands',from_month:'2026-08',to_month:'2026-09'});
+    ck('  ...and lists as Churned',hc.brands.find(b=>b.name==='Gamma').status,'Churned');
+    ck('  the cached payload still says Paused',JSON.parse(kvW['bd_waterfall_v11']).data.brands.find(b=>b.k==='c').st,'Paused');}
+   delete kvW['sign_book_v9'];
   // Churned = Churn Status exactly "Churned", dated by the record's Churn Month.
   kvW['bd_waterfall_v11']=JSON.stringify({t:Date.now(),data:{months,meta:{},brands:[
     {k:'d1',n:'Doveras',st:'Churned',fm:'2024-06',li:'2024-12',hsCh:'2026-09',chSrc:'HubSpot deal',impl:true,a:[null,null,null,null]},

@@ -4766,7 +4766,14 @@ function signBookRows(deals, app) {
     // the app's created-date fallback, which a never-subscribed brand also gets.
     const w = (sd.how === 'pilot' || sd.how === 'hubspot' || dch.length > 0 || c) ? 1 : 0;
     // n: the brand's name, for the dashboard chat's brand lists (signBookList).
-    rows.push({ d, dch, a: a ? 1 : 0, m: Math.round(m * 100) / 100, p: p ? 1 : 0, c: c ? 1 : 0, w, t: tt, h, k, n: String(b.name || '').slice(0, 120) });
+    // id + s: the app brand id and whether its HubSpot deal is in a churn STAGE, picked as the
+    // Billing tab's _bdWfDealOf does (closed-won or churn-stage first, latest close date). The
+    // chat's churn_waterfall reads these so a Metabase "Paused" brand whose deal is churned
+    // counts as Churned, as on the page (Alex, 2026-12-14). Rows cached before this have neither.
+    const rk = x => (x.dealstage === 'closedwon' || SIGN_BOOK_CHURN_STAGES.indexOf(x.dealstage) >= 0) ? 1 : 0;
+    const top = bd.slice().sort((x, y) => rk(y) - rk(x) || String(y.closedate || y.createdate || '').localeCompare(String(x.closedate || x.createdate || '')))[0];
+    const s = top && SIGN_BOOK_CHURN_STAGES.indexOf(top.dealstage) >= 0 ? 1 : 0;
+    rows.push({ d, dch, a: a ? 1 : 0, m: Math.round(m * 100) / 100, p: p ? 1 : 0, c: c ? 1 : 0, w, t: tt, h, k, n: String(b.name || '').slice(0, 120), id: String(b.id), s });
   }
   // Signed HubSpot deals that reach NO app brand (signed, but no brand in the
   // app yet, or never set up): one row each, for Growth's `every` only. A deal
@@ -12399,6 +12406,24 @@ async function chatWfAppPilots(env) {
     return m;
   } catch (e) { console.error('chat pilots: app book failed:', (e && e.message) || e); return null; }
 }
+// The Billing tab's HubSpot rule (Alex, 2026-12-14): a brand Metabase does not call Active or
+// Churned whose HubSpot deal is in a churn STAGE counts as Churned. Deal stages come from the
+// cached sign book (rows id + s); it is never built here (too slow for a chat turn), so with no
+// cached book the statuses stay Metabase's and the result says so. Returns the number changed,
+// or null when the book was not cached.
+async function chatWfHsStage(env, brands) {
+  let book = null;
+  for (const k of [SIGN_BOOK_KV, SIGN_BOOK_LAST]) {
+    try { kvOp(); const h = await env.CONTENT_STORE.get(k, 'json'); if (h && h.data && Array.isArray(h.data.rows) && h.data.rows.some(r => r.id)) { book = h.data.rows; break; } } catch (_) { /* next */ }
+  }
+  if (!book) return null;
+  const ch = {}; book.forEach(r => { if (r.id && r.s) ch[r.id] = 1; });
+  let n = 0;
+  brands.forEach(b => { const st = String(b.st || '').trim();
+    if (/^active/i.test(st) || /^churned$/i.test(st) || !ch[String(b.k)]) return;
+    b.stMetabase = st; b.st = 'Churned'; n++; });
+  return n;
+}
 async function chatToolChurnWaterfall(env, input) {
   let hit = null;
   for (const k of [BD_WF_KV, BD_WF_LAST]) {
@@ -12407,6 +12432,7 @@ async function chatToolChurnWaterfall(env, input) {
   if (!hit) return { notCached: true, note: 'The Billing tab’s data is not built right now. Open the BD Tracker Billing tab once (it takes a minute or two), then ask again.' };
   const d = hit.data, view = input && input.view;
   const { months, last, curM, brands } = chatWfAugment(d);
+  const hsN = await chatWfHsStage(env, brands);
   const mo = v => (/^\d{4}-\d{2}$/.test(String(v || '')) ? String(v) : null);
   let list = brands;
   // Pilots as the page counts them: the app's running pilots (live + waiting to start);
@@ -12417,6 +12443,8 @@ async function chatToolChurnWaterfall(env, input) {
   const ff = mo(input.first_month_from), ft = mo(input.first_month_to);
   if (ff || ft) list = list.filter(b => b.fm && (!ff || b.fm >= ff) && (!ft || b.fm <= ft));
   const meta = { asOf: (d.meta && d.meta.asOf) || new Date(hit.t).toISOString(), stale: d.stale ? (d.stale.asOf || true) : undefined,
+    hubspotStageRule: hsN == null ? 'HubSpot deal stages were not cached, so Churn Status is Metabase\u2019s (the Billing tab overrides it: a brand whose HubSpot deal is in a churn stage counts as Churned)'
+      : 'Churn Status follows the HubSpot deal stage as on the Billing tab: ' + hsN + ' brand' + (hsN === 1 ? '' : 's') + ' Metabase calls Paused (or similar) are counted as Churned because the deal is in a churn stage',
     lastCompleteMonth: last, pilots: input.pilots === 'excl' ? 'unconverted pilots excluded' : 'pilots included',
     firstMonthFilter: (ff || ft) ? { from: ff || null, to: ft || null, note: 'Only brands first invoiced in this range (the page\u2019s First Month filter), not brands that churned in it.' } : undefined };
   if (view === 'retention') {
