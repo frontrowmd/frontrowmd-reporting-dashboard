@@ -402,14 +402,14 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
      return {n:g(/bd-wf-kpi-v">([^<]+)/),calc:g(/bd-wf-kpi-c">= ([^]*?)<\/div>/),mrr:g(/<i>MRR[^<]*<\/i>([^<]+)/),ml:g(/<i>(MRR[^<]*)<\/i>/),arr:g(/<i>ARR[^<]*<\/i>([^<]+)/),ltv:g(/<i>LTV[^<]*<\/i>([^<]+)/),al:g(/<i>(ARR[^<]*)<\/i>/),ll:g(/<i>(LTV[^<]*)<\/i>/),glow:/class="bd-wf-kpi glow"/.test(c)};};
    let x=R();
    ck('a Current / Last Month switch above the cards, Current on, Last Month names the month',[/<div class="bd-wf-per"><span class="bd-wf-pt-l">Counts at<\/span>/.test(x),/onclick="bdWfSetPer\('cur'\)"[^>]*class="bd-wf-pf on">Current/.test(x),/class="bd-wf-pf">Last Month <i>Oct 26<\/i>/.test(x),x.indexOf('bd-wf-per')<x.indexOf('bd-wf-kpis')],[true,true,true,true]);
-   ck('Current: each card shows its count and how it is made up',['Active','Pilot','Paused','Churned'].map(l=>{const c=card(x,l);return [c.n,c.calc];}),[['1','1 billing'],['1','1 paid a pilot fee'],['1','1 no Recurly pause'],['2','2 Churned']]);
+   ck('Current: each card shows its count and how it is made up',['Active','Pilot','Paused','Churned'].map(l=>{const c=card(x,l);return [c.n,c.calc];}),[['1','1 billing'],['1','1 paid a pilot fee'],['1','1 HubSpot Paused, no Recurly pause'],['2','2 Churned']]);
    ck('  MRR / ARR / LTV along each foot: Active = last month recurring (less one-offs), Paused / Churned = their last invoiced month',['Active','Paused','Churned'].map(l=>{const c=card(x,l);return [c.mrr,c.arr];}),[['$800','$9,600'],['$1,200','$14,400'],['$800','$9,600']]);
    ck('  LTV = average invoiced per brand to date',[card(x,'Active').ltv,card(x,'Paused').ltv],['$4,000','$2,400']);
    ck('  only Active glows',['Active','Pilot','Paused','Churned'].map(l=>card(x,l).glow),[true,false,false,false]);
    P.BD.app={brands:[{id:3,name:'Pilot Co',pilot:{status:'live',depositPaidAt:'2026-09-03',postPrice:1999}},{id:4,name:'Never Co',pilot:{status:'collecting_data',depositPaidAt:'2026-11-02',postPrice:999}},{id:1,name:'Stay Co',pilot:{status:'canceled',depositPaidAt:'2026-07-01',postPrice:500}}]};x=R();
    ck('Pilot from the app: live + waiting to start (a canceled pilot is out); MRR = post-pilot plan price',(c=>[c.n,c.calc,c.mrr])(card(x,'Pilot')),['2','1 live + 1 waiting to start','$2,998']);
    P.bdWfSetPer('lm');x=R();
-   ck('Last Month (Oct 26): Active = recurring invoiced that month; Pilot = deposit paid by then; Paused / Churned last invoiced before it',['Active','Pilot','Paused','Churned'].map(l=>{const c=card(x,l);return [c.n,c.calc];}),[['1','1 invoiced in Oct 26'],['1','1 live'],['1','1 no recurring bill in Oct 26'],['2','2 Churned']]);
+   ck('Last Month (Oct 26): Active = recurring invoiced that month; Pilot = deposit paid by then; Paused / Churned last invoiced before it',['Active','Pilot','Paused','Churned'].map(l=>{const c=card(x,l);return [c.n,c.calc];}),[['1','1 invoiced in Oct 26'],['1','1 live'],['1','1 HubSpot Paused, no recurring bill in Oct 26'],['2','2 Churned']]);
    ck('  the switch shows Last Month on and says so',[/class="bd-wf-pf on">Last Month/.test(x),/As at the end of Oct 26/.test(x)],[true,true]);
    P.bdWfSetKst('chu');x=R();const names=y=>[...y.matchAll(/<td class="bd-wf-b"[^>]*>(?:<span class="bd-wf-flag[^>]*>[^<]*<\/span>)?([^<]+)<span/g)].map(m=>m[1]);
    ck('Status filter (first, then Pilots and Charges) keeps one card\'s brands, in the period shown, with a chip',[names(x).sort(),/<i>Status<\/i> Churned <em>Oct 26<\/em>/.test(x),x.indexOf('Status <em class="bd-wf-only">end of Oct 26</em>')<x.indexOf('Pilots<')&&x.indexOf('Pilots<')<x.indexOf('Charges <em')],[['Gone Co','Never Co'],true,true]);
@@ -436,6 +436,10 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
    {const bc=w.brands.find(b=>b.k==='901');bc.grp='Stay + Bill';stay.grp='Stay + Bill';delete w._gk;
     {const ks=P._bdWfKs(bc,w,'cur');ck('  ...but in no card when a brand in its group holds the Recurly sub (AquaSonic / Pure Daily Care; Alex 2026-12-14)',[ks.act,ks.pil,ks.pau,ks.chu,ks.grp],['','','','',1]);}
     x=R();ck('  Active drops it and the no-card note names it',[cardN('Active'),/<b>1<\/b> billed through a group partner/.test(x.match(/bd-wf-nocard">[^]*?<\/div>/)[0]),/kpi-c">=[^<]*<b>\d+<\/b> billed through a group/.test(x)],[['2','2 billing'],true,false]);bc.grp='';stay.grp='';delete w._gk;}
+   {const pk=w.recurly.byKey[stay.k]=Object.assign({},w.recurly.byKey[stay.k]||{},{bl:0,ps:'2026-11-02'});
+    x=R();ck('Paused card shows the paused part of Active (Alex 2026-12-14): Stay Co paused in Recurly is in Active AND Paused',[cardN('Active'),cardN('Paused'),P._bdWfKs(stay,w,'cur').pau],[['3','1 billing + 1 billing on bill.com + 1 paused'],['2','1 paused in Recurly (in Active) + 1 HubSpot Paused, no Recurly pause'],'act']);
+    P.bdWfSetKst('pau');x=R();ck('  Status: Paused lists it too',/>Stay Co<span/.test(x),true);P.bdWfSetKst('');
+    pk.bl=1;delete pk.ps;x=R();}
    ck('  a never-paid brand (every invoice credited) is in no card, and a note says so',[P._bdWfKs(w.brands.find(b=>b.k==='902'),w,'cur').chu,/<div class="bd-wf-nocard"><b>1<\/b> never paid/.test(x)],['',true]);
    P.BD_WF_KST_DEF='act';P.bdWfReset();x=R();
    ck('Status default: Reset returns to Active, the pill is on, and the default does not light Reset',[P._bdWfKst,/onclick="bdWfSetKst\('act'\)"[^>]*class="bd-wf-pf on">Active/.test(x),/class="bd-wf-reset off"/.test(x),/<i>Status<\/i> Active/.test(x)],['act',true,true,true]);
@@ -568,7 +572,7 @@ const kv={},KV={get:async(k,t)=>kv[k]?(t==='json'?JSON.parse(kv[k]):kv[k]):null,
     W2.recurly={error:'boom'};c=cards(R());
     ck('  Recurly unread: the card falls back to Churn Status Active, and says so',[c[0][1],/Recurly could not be read/.test(c[0][2])],[String(W2.brands.filter(b=>!P._bdWfChurned(b)).length),true]);
     W2.recurly=keep;c=cards(R());
-    ck('  the other cards say what they count',[c[1][2],c[2][2],c[3][2]],['App pilot status did not load: brands that paid a pilot fee','HubSpot Churn Status Paused (Recurly pauses are in Active); Retention counts them as churned','Every churn since Jul 26; churn month = last month invoiced. Never-paid brands are left out']);}
+    ck('  the other cards say what they count',[c[1][2],c[2][2],c[3][2]],['App pilot status did not load: brands that paid a pilot fee','The paused part of Active (paused in Recurly today), plus HubSpot Churn Status Paused with no Recurly pause; Retention counts HubSpot Paused as churned','Every churn since Jul 26; churn month = last month invoiced. Never-paid brands are left out']);}
    // The "not invoiced in 2+ months" note left the Active card (2026-12-09); the flag chip still shows those brands.
    P.bdWfSortBy('m:cur');x=R();
    ck('  sortable: largest this month first',[...x.matchAll(/<td class="bd-wf-b"[^>]*>(?:<span class="bd-wf-flag[^>]*>[^<]*<\/span>)?([^<]+)<span/g)].map(m=>m[1])[0],'Fresh Pilot');

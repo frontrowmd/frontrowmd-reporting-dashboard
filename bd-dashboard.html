@@ -1396,6 +1396,9 @@ function _bdWfKs(b,wf,per){
   // Churned in Metabase and still billing in Recurly; Balance of Nature churned and is piloting.
   if(o.grp){o.pil='';o.pau='';o.chu='';}
   if(o.act){o.pil='';o.pau='';o.chu='';}else if(o.pil){o.pau='';o.chu='';}else if(o.pau)o.chu='';
+  // The paused part of Active is shown on the Paused card too (Alex, 2026-12-14): the one card
+  // a brand counts in twice. Active's 'paused' part = the Paused card's 'act' part.
+  if(o.act==='paused')o.pau='act';
   return o;
 }
 // The card's MRR for a brand (see above).
@@ -2353,7 +2356,7 @@ function _bdWfRender(){
   var calc={
     act:per==='lm'?part(K.act,[['bill','invoiced in '+lmL],['paused','paused']]):_rcOk?part(K.act,[['bill','billing'],['billcom','billing on bill.com'],['paused','paused']]):part(K.act,[['status','Churn Status Active']]),
     pil:_appOk?part(K.pil,[['live','live'],['wait','waiting to start']]):part(K.pil,[['fee','paid a pilot fee']]),
-    pau:per==='lm'?part(K.pau,[['paused','no recurring bill in '+lmL]]):part(K.pau,[['rc','paused in Recurly'],['other','no Recurly pause']]),
+    pau:per==='lm'?part(K.pau,[['act','paused in Recurly (in Active)'],['paused','HubSpot Paused, no recurring bill in '+lmL]]):part(K.pau,[['act','paused in Recurly (in Active)'],['rc','paused in Recurly'],['other','HubSpot Paused, no Recurly pause']]),
     chu:part(K.chu,Object.keys(K.chu.p).sort().map(function(x){return [x,x];}))};
   var foot=function(c,mrrL){var o=K[c],ltv=o.n?o.tot/o.n:0,ml={pil:'MRR after pilot',chu:'MRR lost'}[c]||'MRR',al=c==='chu'?'ARR lost':'ARR';
     return '<div class="bd-wf-kpi-f"><span title="'+_bdEsc(mrrL+': '+f$(o.mrr))+'"><i>'+ml+'</i>'+k$(o.mrr)+'</span><span title="ARR = MRR × 12: '+_bdEsc(f$(o.mrr*12))+'"><i>'+al+'</i>'+k$(o.mrr*12)+'</span>'
@@ -2368,7 +2371,7 @@ function _bdWfRender(){
     +kpi('act','#22C55E','Active',per==='lm'?'A recurring amount invoiced in '+lmL+', prepaid multi-month spread, or paused in Recurly by its last day':_rcOk?'Billing or paused in Recurly today, prepaid multi-month plans included':'Recurly could not be read: brands whose Churn Status is Active',
       per==='lm'?'':'Brands with a Recurly subscription that is active and past any trial, or paused. Trials, subscriptions starting later and onboarding sign-ups are not counted.','MRR = recurring invoiced in '+lmL+' (less one-offs and pilot fees)','glow')
     +kpi('pil','#8B5CF6','Pilot',pilS,'Live = pilot status live; waiting to start = deposit paid or collecting data. Refunded, ended and test pilots are left out.','MRR = the plan price each pilot moves to after its pilot')
-    +kpi('pau','#F59E0B','Paused',per==='lm'?'HubSpot Churn Status Paused, no recurring bill in '+lmL:'HubSpot Churn Status Paused (Recurly pauses are in Active); Retention counts them as churned','','MRR = recurring of each brand’s last invoiced month (what it billed before pausing)')
+    +kpi('pau','#F59E0B','Paused',(per==='lm'?'The paused part of Active (paused in Recurly by the end of '+lmL+'), plus HubSpot Churn Status Paused with no recurring bill that month':'The paused part of Active (paused in Recurly today), plus HubSpot Churn Status Paused with no Recurly pause')+'; Retention counts HubSpot Paused as churned','The Recurly-paused brands are counted in Active too, so Paused overlaps Active by that many.','MRR = recurring of each brand’s last invoiced month (what it billed before pausing)')
     +kpi('chu','#EF4444','Churned',per==='lm'?'Every churn since '+sinceL+' still churned today, last invoiced before '+lmL:'Every churn since '+sinceL+'; churn month = last month invoiced. Never-paid brands are left out','','MRR lost = recurring of each churned brand’s last invoiced month, every churn since '+sinceL+' (not one period)')+'</div>'
     +((nc.never||nc.grp||nc.other)?'<div class="bd-wf-nocard">'+[nc.never?'<b>'+nc.never+'</b> never paid (every invoice credited)':'',nc.grp?'<b>'+nc.grp+'</b> billed through a group partner (the partner\'s subscription)':'',nc.other?'<b>'+nc.other+'</b> other'+(nc.other===1?'':'s')+' (trial, a subscription starting later, or Active in Metabase with no live subscription)':''].filter(Boolean).join(' and ')+' in no card. Status: All lists them.</div>':'');
   h+=_bdWfInvRow(wf,lastInv,now,list.length===all.length,list);
