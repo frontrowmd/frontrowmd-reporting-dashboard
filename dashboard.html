@@ -4484,7 +4484,8 @@ const CLN_TR_METRICS=[
   {k:'count', l:'Count',     unit:'#', c:'#4A87A8', pop:true},
   {k:'cost',  l:'Cost Per',  unit:'$', c:'#9333EA', pop:true},
   {k:'cvr',   l:'CVR',       unit:'%', c:'#0E7C66', pop:true},
-  {k:'ctr',   l:'CTR',       unit:'%', c:'#1D4ED8', pop:false},
+  {k:'cpc',   l:'CPC',       unit:'$2', c:'#BE185D', pop:false, how:'ad spend ÷ clicks'},
+  {k:'ctr',   l:'CTR',       unit:'%', c:'#1D4ED8', pop:false, how:'clicks ÷ impressions'},
   {k:'type',    l:'Clinician Type',   unit:'#', c:'#BE123C', pop:true, dim:'type'},
   {k:'typepct', l:'Clinician Type %', unit:'%', c:'#B45309', pop:true, dim:'type'},
   {k:'spec',    l:'Specialty',        unit:'#', c:'#C026D3', pop:true, dim:'spec'},
@@ -4532,6 +4533,7 @@ const CLN_TR_CARDS=[
   {k:'count', metric:'count', unit:'#', pop:true},
   {k:'cost',  metric:'cost',  unit:'$', pop:true},
   {k:'cvr',   metric:'cvr',   unit:'%', pop:true},
+  {k:'cpc',   metric:'cpc',   unit:'$2', pop:false},
   {k:'ctr',   metric:'ctr',   unit:'%', pop:false},
   {k:'type',  metric:'type',  unit:'#', pop:true, withPct:'typepct'},
   {k:'spec',  metric:'spec',  unit:'#', pop:true, withPct:'specpct'},
@@ -4550,7 +4552,7 @@ function _clnTrShownCards(mdef){
 // `sel` is the PLOTTED measure. When it is a Clinician Type / Specialty
 // dropdown, the population cards (Count, Cost Per, CVR) narrow to the chosen
 // value (2026-11-10): Count is the MD/DO inquiries, Cost Per is clinician spend
-// over them, CVR is them over clicks. CTR and Ad Spend have no population in
+// over them, CVR is them over clicks. CPC, CTR and Ad Spend have no population in
 // them and stay whole; the split card keeps its share of the WHOLE population,
 // which is what that share means.
 function _clnTrStat(card,T,pdef,sel){
@@ -4593,6 +4595,7 @@ function _clnTrStat(card,T,pdef,sel){
       count:fN(T.pop)+' '+popW,
       cost:f$(Math.round(T.spend))+(fdim?' all clinician spend':'')+' \u00f7 '+fN(T.pop)+' '+popW,
       cvr:fN(T.pop)+' \u00f7 '+fN(T.clicks)+' clicks',
+      cpc:f$(Math.round(T.spend))+' \u00f7 '+fN(T.clicks)+' clicks',
       ctr:fN(T.clicks)+' \u00f7 '+fN(T.impressions)+' impressions',
     }[card.k]||'';
   }
@@ -4684,13 +4687,30 @@ function _clnTrendRedraw(sfx){
 }
 window.toggleClnTrendGrain=function(g,sfx){window._clnTrendGrainV=g;_clnTrendRedraw(sfx);};
 window.toggleClnTrendPop=function(p,sfx){window._clnTrendPopV=p;_clnTrendRedraw(sfx);};
-window.toggleClnTrendMetric=function(m,sfx){window._clnTrendMetricV=m;_clnTrendRedraw(sfx);};
+// The Clinician Type / Specialty row holds a pick ONLY while one of its measures
+// is the plotted one (2026-12-15): a value left showing beside Count would read
+// as a filter on it. So a plain measure clears the row, and is remembered as the
+// one to return to when the row is cleared.
+window.toggleClnTrendMetric=function(m,sfx){
+  var def=CLN_TR_METRICS.filter(function(x){return x.k===m;})[0];
+  if(!def||!def.dim){window._clnTrDimV={};window._clnTrendBaseV=m;}
+  window._clnTrendMetricV=m;_clnTrendRedraw(sfx);
+};
 // A dropdown pick sets the dimension's value AND makes that dropdown's measure
 // the plotted one: choosing a value is choosing to look at it.
 window.setClnTrendDim=function(dim,v,m,sfx){
-  (window._clnTrDimV=window._clnTrDimV||{})[dim]=v;
-  window._clnTrendMetricV=m;
+  window._clnTrDimV={};
+  if(v)window._clnTrDimV[dim]=v;
+  // "Select…" clears the row: back to the plain measure last plotted.
+  window._clnTrendMetricV=v?m:(window._clnTrendBaseV||'count');
   _clnTrendRedraw(sfx);
+};
+// A name on that row: with a value already picked for its dimension, plot this
+// measure of it; with none, open its dropdown rather than pick for the reader.
+window.pickClnTrendDim=function(dim,m,sfx,el){
+  if((window._clnTrDimV||{})[dim]){window.toggleClnTrendMetric(m,sfx);return;}
+  var s=el&&el.nextElementSibling;if(!s)return;
+  try{s.showPicker();}catch(e){s.focus();}
 };
 // The measure's name as the legend, subtitle and hover say it: a dropdown
 // measure carries its chosen value ("Specialty %: Dermatology").
@@ -4731,6 +4751,7 @@ function _clnTrValue(metric,t){
   if(metric==='spec')return t.specN;
   if(metric==='cost')return (t.spend>0&&t.pop>0)?t.spend/t.pop:null;
   if(metric==='cvr')return t.clicks>0?(t.pop/t.clicks)*100:null;
+  if(metric==='cpc')return (t.spend>0&&t.clicks>0)?t.spend/t.clicks:null;
   if(metric==='ctr')return t.impressions>0?(t.clicks/t.impressions)*100:null;
   if(metric==='typepct')return t.pop>0?(t.typeN/t.pop)*100:null;
   if(metric==='specpct')return t.pop>0?(t.specN/t.pop)*100:null;
@@ -4739,12 +4760,13 @@ function _clnTrValue(metric,t){
 function _clnTrFmt(v,unit){
   if(v==null)return '—';
   if(unit==='$')return f$(Math.round(v));
+  if(unit==='$2')return '$'+v.toFixed(2);   // CPC: whole dollars would hide its movement
   if(unit==='%')return (v<10?v.toFixed(2):v.toFixed(1))+'%';
   return fN(v);
 }
 function _clnTrNice(mx,unit){
-  if(!(mx>0))return unit==='%'?1:(unit==='$'?10:4);
-  var steps=unit==='%'?[.05,.1,.25,.5,1,2,2.5,5,10,20,25,50,100]
+  if(!(mx>0))return (unit==='%'||unit==='$2')?1:(unit==='$'?10:4);
+  var steps=(unit==='%'||unit==='$2')?[.05,.1,.25,.5,1,2,2.5,5,10,20,25,50,100]
     :(unit==='$'?[5,10,25,50,100,200,250,500,1000,2000,2500,5000,10000,25000,50000]
                 :[1,2,5,10,20,25,50,100,200,250,500,1000,2500,5000]);
   var st=steps[steps.length-1];
@@ -4808,7 +4830,7 @@ function _clnTrendCard(d,sfx){
   var sub='Independent of the page date filter · '+g.note
     +(rng?(' · series built over '+rng.from+' → '+rng.to):'')
     +'<br>'+(mdef.pop?('Measuring <strong>'+_trEsc(_clnTrMLabel(mdef))+'</strong> over <strong>'+pdef.w+'</strong>')
-                     :('Measuring <strong>'+mdef.l+'</strong> — clicks ÷ impressions, which does not vary with the population toggle'))
+                     :('Measuring <strong>'+mdef.l+'</strong> — '+mdef.how+', which does not vary with the population toggle'))
     +' · Ad Spend is the shaded background throughout, whatever is selected';
   var title='<div class="irf-card-title" id="cln-trend-h'+sfx+'" data-nav="Trend Analysis" style="font-size:22px;font-weight:700;letter-spacing:-.01em;border-left:4px solid var(--teal);padding-left:11px;line-height:1.2">Trend Analysis</div>'
     +'<div class="irf-card-sub" style="margin-left:15px">'+sub+'</div>';
@@ -4831,14 +4853,14 @@ function _clnTrendCard(d,sfx){
   // select changes the pick (and activates it too). Styled as a pill so the
   // row still reads as one choice.
   var ddPill=function(x){
-    var on=mdef.k===x.k,sel=_clnTrSel(x.dim);
+    var on=mdef.k===x.k,sel=(window._clnTrDimV||{})[x.dim]||'';
     // Plain names: a group's option is its own name, never a list of the
     // spellings it folds in.
-    var opts=_clnTrDimOptions(d,x.dim).map(function(o){
+    var opts='<option value=""'+(sel?'':' selected')+'>Select…</option>'+_clnTrDimOptions(d,x.dim).map(function(o){
       return '<option value="'+_trEsc(o)+'"'+(o===sel?' selected':'')+'>'+_trEsc(o)+'</option>';
     }).join('');
     return '<span style="display:inline-flex;align-items:center;gap:7px;padding:0 8px 0 14px;background:'+(on?'var(--navy)':'transparent')+';transition:background .15s">'
-      +'<span onclick="toggleClnTrendMetric(\''+x.k+'\',\''+sfx+'\')" style="font-family:var(--font-h);font-size:11px;font-weight:700;letter-spacing:.02em;color:'+(on?'#fff':'var(--grey)')+';cursor:pointer;white-space:nowrap">'+x.l+'</span>'
+      +'<span onclick="pickClnTrendDim(\''+x.dim+'\',\''+x.k+'\',\''+sfx+'\',this)" style="font-family:var(--font-h);font-size:11px;font-weight:700;letter-spacing:.02em;color:'+(on?'#fff':'var(--grey)')+';cursor:pointer;white-space:nowrap">'+x.l+'</span>'
       +'<select aria-label="'+_trEsc(x.l)+'" onchange="setClnTrendDim(\''+x.dim+'\',this.value,\''+x.k+'\',\''+sfx+'\')" style="font-family:var(--font-h);font-size:11px;font-weight:700;max-width:180px;margin:4px 0;padding:2px 4px;border-radius:6px;cursor:pointer;border:1px solid '+(on?'rgba(255,255,255,.4)':'var(--border)')+';background:'+(on?'var(--navy)':'var(--white)')+';color:'+(on?'#fff':'var(--navy)')+'">'+opts+'</select>'
       +'</span>';
   };
@@ -4847,7 +4869,11 @@ function _clnTrendCard(d,sfx){
     +seg(CLN_TR_POPS.map(function(x){return pill(pdef.k===x.k,x.l,"toggleClnTrendPop('"+x.k+"','"+sfx+"')",'');}).join(''))
     +'</div>'
     +'<div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:10px 0 4px 15px">'
-    +seg(CLN_TR_METRICS.map(function(x){return x.dim?ddPill(x):pill(mdef.k===x.k,x.l,"toggleClnTrendMetric('"+x.k+"','"+sfx+"')",'');}).join(''))
+    +seg(CLN_TR_METRICS.filter(function(x){return !x.dim;}).map(function(x){return pill(mdef.k===x.k,x.l,"toggleClnTrendMetric('"+x.k+"','"+sfx+"')",'');}).join(''))
+    +'</div>'
+    // Row 3 (2026-12-15): the dropdown measures, nothing picked until asked.
+    +'<div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:10px 0 4px 15px">'
+    +seg(CLN_TR_METRICS.filter(function(x){return x.dim;}).map(ddPill).join(''))
     +'</div>';
 
   // ── What the KPI figures actually cover ──────────────────────────────────
@@ -5426,7 +5452,7 @@ function _renderClnTrend(d,sfx){
 //
 // What differs is the population: Regular vs Paid demos, not the Clinician
 // section's Inquiry vs Sign Up. The measures are otherwise the same
-// four — Count, Cost Per, CVR, CTR — with Ad Spend always shaded behind them.
+// five — Count, Cost Per, CVR, CPC, CTR — with Ad Spend always shaded behind them.
 const DSH_TR_GRAINS=CLN_TR_GRAINS;
 const DSH_TR_POPS=[
   {k:'regular',l:'Regular Demos',w:'regular demos',short:'regular demos'},
@@ -5456,6 +5482,9 @@ const DSH_TR_METRICS=[
   // construction, so the answer is a tautological 0%.
   {k:'nonpaid',  l:'Non-Paid · Last Click', unit:'%', c:'#B45309', pop:true, hiddenOn:['paid','signups']},
   {k:'cvr',      l:'CVR',      unit:'%', c:'#0E7C66', pop:true},
+  // Spend over clicks across every KPI channel, the same clicks CTR and CVR use
+  // (2026-12-15). NOT the Key Metrics tile's CPC, which is Meta alone.
+  {k:'cpc',      l:'CPC',      unit:'$2', c:'#BE185D', pop:false},
   {k:'ctr',      l:'CTR',      unit:'%', c:'#1D4ED8', pop:false},
   // 0-10K brands as a share of REGULAR demos (2026-10-29), the Pre-Launch %
   // tile's second line over time. pop:false: it is defined on the regular cohort
@@ -5477,6 +5506,7 @@ const DSH_TR_CARDS=[
   {k:'cost',  metric:'cost',  unit:'$', pop:true},
   {k:'nonpaid', metric:'nonpaid', unit:'%', pop:true, hiddenOn:['paid','signups']},
   {k:'cvr',   metric:'cvr',   unit:'%', pop:true},
+  {k:'cpc',   metric:'cpc',   unit:'$2', pop:false},
   {k:'ctr',   metric:'ctr',   unit:'%', pop:false},
   {k:'k10share', metric:'k10share', unit:'%', pop:false},
   {k:'spend', metric:null,    unit:'$', pop:false},
@@ -5555,6 +5585,7 @@ function _dshTrValue(metric,t){
   if(metric==='cost')return (t.spend>0&&t.pop>0)?t.spend/t.pop:null;
   if(metric==='nonpaid')return t.cohort>0?((t.cohort-t.cohortPaid)/t.cohort)*100:null;
   if(metric==='cvr')return t.clicks>0?(t.pop/t.clicks)*100:null;
+  if(metric==='cpc')return (t.spend>0&&t.clicks>0)?t.spend/t.clicks:null;
   if(metric==='ctr')return t.impressions>0?(t.clicks/t.impressions)*100:null;
   if(metric==='k10share')return t.reg>0?(t.reg10k/t.reg)*100:null;
   return null;
@@ -5574,6 +5605,7 @@ function _dshTrStat(card,T,pdef){
       cost:f$(Math.round(T.spend))+' ÷ '+fN(T.pop)+' '+popW,
       nonpaid:fN(Math.max(0,T.cohort-T.cohortPaid))+' ÷ '+fN(T.cohort)+' '+popW,
       cvr:fN(T.pop)+' ÷ '+fN(T.clicks)+' clicks',
+      cpc:f$(Math.round(T.spend))+' ÷ '+fN(T.clicks)+' clicks, all channels',
       ctr:fN(T.clicks)+' ÷ '+fN(T.impressions)+' impressions',
       k10share:fN(T.reg10k)+' ÷ '+fN(T.reg)+' regular demos',
     }[card.k]||'';
@@ -5654,7 +5686,7 @@ function _dashTrendCard(d,sfx){
     +_dshTrShown(DSH_TR_CARDS).map(function(card){
       var st=_dshTrStat(card,T,pdef);
       var on=(card.metric===mdef.k)||(card.withPct&&card.withPct===mdef.k);
-      return '<div style="flex:1 1 150px;min-width:146px;background:var(--lighter);border:1px solid '
+      return '<div style="flex:1 1 128px;min-width:124px;background:var(--lighter);border:1px solid '
         +(on?st.c:'var(--border)')+';border-radius:10px;padding:11px 13px;border-top:3px solid '+st.c
         +(on?';box-shadow:0 1px 6px rgba(2,15,24,.10)':'')+'">'
         +'<div style="font-size:9.5px;font-weight:700;color:var(--grey);text-transform:uppercase;letter-spacing:.05em">'+st.lbl+'</div>'
@@ -12582,7 +12614,7 @@ function _dashKmModel(d){
   const visitorsLMV=d.webPerformance.visitors&&d.webPerformance.visitors.lastMonth&&d.webPerformance.visitors.lastMonth.value;
   const _cvrOf=(n,v)=>(v>0&&n!=null)?(n/v*100):null;
   const _cvrReg=_cvrOf(_regC,visitors),_cvrRegPV=_cvrOf(_regP,visitorsPV),_cvrRegLM=_cvrOf(_regL,visitorsLMV);
-  // Meta CPC and CTR, the CVR tile's extra lines (2026-12-15). The Meta channel
+  // Meta CPC and CTR, the CPD Paid tile's second row (2026-12-15). The Meta channel
   // only: Clinician Targeting campaigns are their own channel. Clicks are Meta's
   // ALL clicks, the same field every other CTR here uses. Each window is pooled
   // over its own counts; null (a dash) with no clicks / impressions.
@@ -12854,6 +12886,21 @@ function _brandKeyMetricsHTML(d,opt){
       +'<span style="opacity:.45"> &nbsp;|&nbsp; </span>'
       +'<span style="color:rgba(255,255,255,.75);font-weight:700">Untagged</span> \u2014 no UTM '
       +'at all; origin unknown</div></div>';})();
+  // Styled like .tlbl but NOT that class: this is a second line inside one
+  // tile, and the tile counts (and the Jump To row) key off .tlbl.
+  const _subLine=(lbl,val,calc,foot)=>'<div style="margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.14)">'
+    +'<div style="font-family:var(--font-h);font-size:11px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">'+lbl+'</div>'
+    +'<div style="font-family:var(--font-h);font-size:22px;font-weight:700;line-height:1.1">'+val+'</div>'
+    +'<div class="irf-calc">'+calc+'</div>'+foot+'</div>';
+  // What the paid half's Meta clicks cost and how often an ad earns one, under
+  // the mix bar. A cheaper click is green, a higher CTR is green.
+  const _metaRow='<div style="display:flex;gap:20px;align-items:flex-start;margin-top:4px">'
+    +'<div style="flex:1 1 0;min-width:0">'+_subLine('CPC \u00b7 Meta',_mta.cpc!=null?'$'+_mta.cpc.toFixed(2):'\u2014',
+      _mta.cpc!=null?f$(_mta.spend)+' \u00f7 '+fN(_mta.clicks)+' clicks':'',
+      _kmFoot(_mta.cpc,_mta.cpcP,_mta.cpcL,'$2',true))+'</div>'
+    +'<div style="flex:1 1 0;min-width:0">'+_subLine('CTR \u00b7 Meta',_mta.ctr!=null?_mta.ctr.toFixed(2)+'%':'\u2014',
+      _mta.ctr!=null?fN(_mta.clicks)+' \u00f7 '+fN(_mta.impressions)+' impressions':'',
+      _kmFoot(_mta.ctr,_mta.ctrP,_mta.ctrL,'%',false))+'</div></div>';
   kmh+='<div class="tile hero" style="border-left:3px solid var(--teal);grid-column:span 2" '
     +'title="'+_ACQ_TIP+'">'
     +'<div style="display:flex;gap:20px;align-items:flex-start">'
@@ -12868,7 +12915,7 @@ function _brandKeyMetricsHTML(d,opt){
     +_acqStat('Non-Paid \u00b7 Last Click',_npPct!=null?_npPct.toFixed(1)+'%':'\u2014',
        (_acqOK?fN(_acqO+_acqU)+' \u00f7 '+fN(_regC)+' regular demos':'last-click UTM'),
        _kmFoot(_npPct,_npPctPV,_npPctLM,'%',true))
-    +'</div>'+_acqMix+'</div>';
+    +'</div>'+_acqMix+_metaRow+'</div>';
   // Regular = demos + webinars excluding pre-launch, the same _regC the
   // Efficiency card's "CPD Regular" and the funnel's CVR Regular divide by.
   kmh+=_kmTile('CPD \u00b7 Regular Demos',_cRegC!=null?f$(_cRegC):'\u2014',
@@ -12888,12 +12935,6 @@ function _brandKeyMetricsHTML(d,opt){
   // shows up even while Pre-Launch % holds steady. Computed in _dashKmModel
   // beside Pre-Launch % itself; a dash on a pre-v47 payload.
   const _k10C=M._k10C,_k10Share=M._k10Share,_k10ShareP=M._k10ShareP,_k10ShareL=M._k10ShareL;
-  // Styled like .tlbl but NOT that class: this is a second line inside one
-  // tile, and the tile counts (and the Jump To row) key off .tlbl.
-  const _subLine=(lbl,val,calc,foot)=>'<div style="margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.14)">'
-    +'<div style="font-family:var(--font-h);font-size:11px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">'+lbl+'</div>'
-    +'<div style="font-family:var(--font-h);font-size:22px;font-weight:700;line-height:1.1">'+val+'</div>'
-    +'<div class="irf-calc">'+calc+'</div>'+foot+'</div>';
   // Down is green here too: a rising share of 0-10K brands is the drift to watch.
   const _k10Line=_subLine('0-10K % of Regular',_k10Share!=null?_k10Share.toFixed(1)+'%':'\u2014',
     (_k10C!=null?fN(_k10C):'\u2014')+' \u00f7 '+fN(_regC)+' regular demos',
@@ -12906,15 +12947,7 @@ function _brandKeyMetricsHTML(d,opt){
     +'the Demo Composition pie, so this is that pie\u2019s first slice as a number.');
   kmh+=_kmTile('CVR \u00b7 Regular',_cvrReg!=null?_cvrReg.toFixed(2)+'%':'\u2014',
     fN(_regC)+' \u00f7 '+fN(visitors)+' visitors',
-    _kmFoot(_cvrReg,_cvrRegPV,_cvrRegLM,'%',false),
-    // The Meta traffic behind that rate: what a click costs and how often an ad
-    // earns one. A cheaper click is green, a higher CTR is green.
-    _subLine('CPC \u00b7 Meta',_mta.cpc!=null?'$'+_mta.cpc.toFixed(2):'\u2014',
-      _mta.cpc!=null?f$(_mta.spend)+' \u00f7 '+fN(_mta.clicks)+' clicks':'',
-      _kmFoot(_mta.cpc,_mta.cpcP,_mta.cpcL,'$2',true))
-    +_subLine('CTR \u00b7 Meta',_mta.ctr!=null?_mta.ctr.toFixed(2)+'%':'\u2014',
-      _mta.ctr!=null?fN(_mta.clicks)+' \u00f7 '+fN(_mta.impressions)+' impressions':'',
-      _kmFoot(_mta.ctr,_mta.ctrP,_mta.ctrL,'%',false)));
+    _kmFoot(_cvrReg,_cvrRegPV,_cvrRegLM,'%',false));
   kmh+='</div>';
   // Revenue Outcome moves here from the Snapshot row, which is now full width.
   kmh+='<div id="t-revenue'+sfx+'"></div>';

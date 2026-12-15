@@ -59,15 +59,15 @@ ck('  and they DO follow the population toggle',
 
 // ── 2. The six metrics, in the order asked for ────────────────────────────
 ck('metric pills',ctx.DSH_TR_METRICS.map(m=>m.l),
-   ['Count','Cost Per','Non-Paid · Last Click','CVR','CTR','0-10K % of Regular']);
-ck('KPI cards',ctx.DSH_TR_CARDS.map(c=>c.k),['count','cost','nonpaid','cvr','ctr','k10share','spend']);
+   ['Count','Cost Per','Non-Paid · Last Click','CVR','CPC','CTR','0-10K % of Regular']);
+ck('KPI cards',ctx.DSH_TR_CARDS.map(c=>c.k),['count','cost','nonpaid','cvr','cpc','ctr','k10share','spend']);
 ck('Ad Spend has a card but is not a selectable measure',
    [ctx.DSH_TR_CARDS.filter(c=>c.k==='spend')[0].metric,ctx.DSH_TR_METRICS.filter(m=>m.k==='spend').length],[null,0]);
 // CTR is clicks over impressions — a property of the ads, not of which demos
 // are counted — so it is the only measure the population toggle leaves alone.
 // Non-Paid DOES vary by cohort, so it takes the suffix like the rest.
-ck('CTR and the 0-10K share are the pop-invariant measures',
-   ctx.DSH_TR_METRICS.filter(m=>!m.pop).map(m=>m.k),['ctr','k10share']);
+ck('CPC, CTR and the 0-10K share are the pop-invariant measures',
+   ctx.DSH_TR_METRICS.filter(m=>!m.pop).map(m=>m.k),['cpc','ctr','k10share']);
 // Hidden where it has no meaning, rather than restricted to one population.
 ck('  and Non-Paid is hidden on Paid Demos and Sign Ups (no paid split for signed deals)',
    ctx.DSH_TR_METRICS.filter(m=>m.hiddenOn).map(m=>[m.k,m.hiddenOn]),[['nonpaid',['paid','signups']]]);
@@ -90,6 +90,18 @@ ck('  rises on the smaller paid denominator',ctx._dshTrValue('cost',Tpaid),100);
 ck('cvr = population ÷ clicks',ctx._dshTrValue('cvr',Treg),8);
 ck('ctr = clicks ÷ impressions, same on both populations',
    [ctx._dshTrValue('ctr',Treg),ctx._dshTrValue('ctr',Tpaid)],[2.5,2.5]);
+ck('cpc = spend ÷ clicks, same on both populations',
+   [ctx._dshTrValue('cpc',Treg),ctx._dshTrValue('cpc',Tpaid)],[2,2]);
+ck('  null with no clicks, and with no spend',
+   [ctx._dshTrValue('cpc',{spend:50,clicks:0}),ctx._dshTrValue('cpc',{spend:0,clicks:50})],[null,null]);
+ck('  its card keeps cents and shows the sum',
+   (s=>[s.lbl,s.val,/1,?000 ÷ 500 clicks, all channels$/.test(s.calc)])(ctx._dshTrStat(ctx.DSH_TR_CARDS.filter(c=>c.k==='cpc')[0],Treg,ctx.DSH_TR_POPS[0])),['CPC','$2.00',true]);
+// clnWkTip reads data-r1..r9: the cards plus the 7-day row must fit.
+ck('  the hover panel still has room for every row',ctx.DSH_TR_CARDS.length+1<=9,true);
+{
+  const nice=new Function(fn(src,'_clnTrNice')+';return _clnTrNice;')();
+  ck('  and its axis is sized in cents, not $5 steps',[nice(7.05,'$2'),nice(0.8,'$2'),nice(0,'$2')],[8,1,1]);
+}
 ck('the removed measures resolve to null rather than throwing',
    [ctx._dshTrValue('signed',Treg),ctx._dshTrValue('signedpct',Treg)],[null,null]);
 

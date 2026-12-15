@@ -192,19 +192,19 @@ ck('client reads ads.trend', /\(d&&d\.ads&&d\.ads\.trend\)/.test(cli), true);
   const mets=(/const CLN_TR_METRICS=\[([\s\S]*?)\n\];/.exec(cli)||[,''])[1];
   // Doctors / Doctor % became the Clinician Type / Clinician Type % dropdowns,
   // and Specialty / Specialty % joined them (2026-11-09).
-  ck('eight measures, in the order asked for',
+  ck('nine measures, in the order asked for',
      [...mets.matchAll(/\{k:'(\w+)',\s*l:'([^']+)'/g)].map(m=>m[1]),
-     ['count','cost','cvr','ctr','type','typepct','spec','specpct']);
+     ['count','cost','cvr','cpc','ctr','type','typepct','spec','specpct']);
   ck('the four dropdown measures name their dimension',
      [...mets.matchAll(/\{k:'(\w+)'[^}]*dim:'(\w+)'\}/g)].map(m=>m[1]+':'+m[2]),
      ['type:type','typepct:type','spec:spec','specpct:spec']);
   // Each measure declares its own unit, which is what makes a single axis
   // possible — only one is ever plotted.
   ck('every measure declares a unit',
-     [...mets.matchAll(/unit:'([#$%])'/g)].map(m=>m[1]), ['#','$','%','%','#','%','#','%']);
+     [...mets.matchAll(/unit:'([#$%]2?)'/g)].map(m=>m[1]), ['#','$','%','$2','%','#','%','#','%']);
   // CTR is clicks over impressions and has no population in it. A toggle that
   // appeared to change it would be lying.
-  ck('CTR is marked population-independent', /\{k:'ctr',[^}]*pop:false\}/.test(mets), true);
+  ck('CPC and CTR are marked population-independent', [...mets.matchAll(/\{k:'(\w+)',[^}]*pop:false,/g)].map(m=>m[1]), ['cpc','ctr']);
   ck('and every other measure is not', (mets.match(/pop:true/g)||[]).length, 7);
 }
 ck('one setter per toggle row',
@@ -382,7 +382,7 @@ ck('the old Weekly Cost card is gone', /_clnWeeklyCard|_renderClnWeekly/.test(cl
   const cardsSrc=(/const CLN_TR_CARDS=\[([\s\S]*?)\n\];/.exec(cli)||[,''])[1];
   ck('the stat row is declared once',
      [...cardsSrc.matchAll(/\{k:'(\w+)'/g)].map(m=>m[1]),
-     ['count','cost','cvr','ctr','type','spec','spend']);
+     ['count','cost','cvr','cpc','ctr','type','spec','spend']);
   // Clinician Type and Specialty are each ONE entry carrying a count and a
   // share: two readings of the same cut, and splitting them put the same number
   // on screen twice.
@@ -436,7 +436,7 @@ ck('the old Weekly Cost card is gone', /_clnWeeklyCard|_renderClnWeekly/.test(cl
   // A dropdown card is labelled with the chosen value itself.
   ck('every card renders a value, in order', got,
      [['Count · Inquiry','20'],['Cost Per · Inquiry','$20'],['CVR · Inquiry','20.0%'],
-      ['CTR','2.00%'],['MD/DO · Inquiry','8'],['Dermatology · Inquiry','5'],['Ad Spend','$400']]);
+      ['CPC','$4.00'],['CTR','2.00%'],['MD/DO · Inquiry','8'],['Dermatology · Inquiry','5'],['Ad Spend','$400']]);
   // CTR carries no population in its label, because it has none in its maths.
   ck('CTR is the one card with no population in its label', got.filter(g=>/·/.test(g[0])).length, 5);
   // No stat may appear twice — that was the complaint.
@@ -444,18 +444,18 @@ ck('the old Weekly Cost card is gone', /_clnWeeklyCard|_renderClnWeekly/.test(cl
   // Doctors is a SPLIT stat: the count and the share are two readings of one
   // cut, so both are VALUES. The share used to sit in the caption, where it
   // read as working-out rather than as a figure.
-  const doc=dctx.__stat(dctx.__cards[4],T,pdef);
+  const doc=dctx.__stat(dctx.__cards[5],T,pdef);
   ck('the Clinician Type card splits count and share', [doc.val,doc.split,doc.calc],
      ['8','40.0%','of 20 inquiries']);
-  const spc=dctx.__stat(dctx.__cards[5],T,pdef);
+  const spc=dctx.__stat(dctx.__cards[6],T,pdef);
   ck('and so does Specialty', [spc.val,spc.split], ['5','25.0%']);
   // Only those two split — every other stat has one value, and a stray split
   // would read as two measures on one row.
   ck('and nothing else does',
      dctx.__cards.map(c=>!!dctx.__stat(c,T,pdef).split),
-     [false,false,false,false,true,true,false]);
+     [false,false,false,false,false,true,true,false]);
   // A split must survive a zero denominator rather than printing NaN%.
-  const doc0=dctx.__stat(dctx.__cards[4],{spend:0,clicks:0,impressions:0,pop:0,typeN:0,specN:0},pdef);
+  const doc0=dctx.__stat(dctx.__cards[5],{spend:0,clicks:0,impressions:0,pop:0,typeN:0,specN:0},pdef);
   ck('with no population the share is a dash, not NaN', doc0.split, '\u2014');
   // A Type / Specialty measure narrows the population cards (2026-11-10).
   // T: 20 inquiries, 8 MD/DO, 5 Dermatology, $400 spend, 100 clicks.
@@ -465,7 +465,7 @@ ck('the old Weekly Cost card is gone', /_clnWeeklyCard|_renderClnWeekly/.test(cl
   ck('Clinician Type: Count is the MD/DO inquiries', ft.count.slice(0,3), ['Count · Inquiry · MD/DO','8','8 MD/DO inquiries']);
   ck('  Cost Per is all clinician spend over them, and says so', ft.cost.slice(1,3), ['$50','$400 all clinician spend ÷ 8 MD/DO inquiries']);
   ck('  CVR is them over clicks', ft.cvr.slice(1,3), ['8.00%','8 ÷ 100 clicks']);
-  ck('  CTR and Ad Spend stay whole', [ft.ctr[0],ft.ctr[1],ft.spend[1]], ['CTR','2.00%','$400']);
+  ck('  CPC, CTR and Ad Spend stay whole', [ft.cpc[1],ft.ctr[0],ft.ctr[1],ft.spend[1]], ['$4.00','CTR','2.00%','$400']);
   ck('  the split card keeps its share of ALL inquiries', [ft.type[1],ft.type[3],ft.type[2]], ['8','40.0%','of 20 inquiries']);
   const fsp=F({k:'specpct',dim:'spec'});
   ck('Specialty %: the cards narrow to Dermatology', [fsp.count[1],fsp.cost[1],fsp.cvr[1]], ['5','$80','5.00%']);
@@ -482,10 +482,10 @@ ck('the old Weekly Cost card is gone', /_clnWeeklyCard|_renderClnWeekly/.test(cl
   // Shown only when selected (2026-11-09): Type / Specialty cards appear only
   // while their own dropdown (count or %) is the plotted measure.
   const S=k=>dctx.__shown({k:k}).map(c=>c.k);
-  ck('a plain measure hides both dropdown cards', S('count'), ['count','cost','cvr','ctr','spend']);
-  ck('Clinician Type shows only the Type card', S('type'), ['count','cost','cvr','ctr','type','spend']);
-  ck('  and so does Clinician Type %', S('typepct'), ['count','cost','cvr','ctr','type','spend']);
-  ck('Specialty % shows only the Specialty card', S('specpct'), ['count','cost','cvr','ctr','spec','spend']);
+  ck('a plain measure hides both dropdown cards', S('count'), ['count','cost','cvr','cpc','ctr','spend']);
+  ck('Clinician Type shows only the Type card', S('type'), ['count','cost','cvr','cpc','ctr','type','spend']);
+  ck('  and so does Clinician Type %', S('typepct'), ['count','cost','cvr','cpc','ctr','type','spend']);
+  ck('Specialty % shows only the Specialty card', S('specpct'), ['count','cost','cvr','cpc','ctr','spec','spend']);
 }
 
 // ── What the KPI figures cover, stated above them ─────────────────────────
@@ -523,14 +523,18 @@ ck('and says plainly it is not the page filter', /not the page date filter/.test
   ck('and renders none', /Period<\/span>|Population<\/span>|Measure<\/span>/.test(cardFn), false);
   // The three groups must still be visually separate, or twelve pills read as
   // one strip and the three choices are no longer distinguishable.
-  ck('the three groups stay separate', (cardFn.match(/\+seg\(/g)||[]).length, 3);
+  ck('the four groups stay separate', (cardFn.match(/\+seg\(/g)||[]).length, 4);
   ck('spaced apart on one row', /gap:18px;flex-wrap:wrap;margin:12px 0 4px 15px/.test(cardFn), true);
   // The measures moved to their own row (2026-11-09): period and population
   // close the first row, and the measure strip opens a second.
   ck('the measure strip has its own row',
-     /\+seg\(CLN_TR_POPS\.map[\s\S]*?\+'<\/div>'\s*\n\s*\+'<div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:10px 0 4px 15px">'\s*\n\s*\+seg\(CLN_TR_METRICS\.map/.test(cardFn), true);
+     /\+seg\(CLN_TR_POPS\.map[\s\S]*?\+'<\/div>'\s*\n\s*\+'<div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:10px 0 4px 15px">'\s*\n\s*\+seg\(CLN_TR_METRICS\.filter\(function\(x\)\{return !x\.dim;\}\)/.test(cardFn), true);
+  ck('  and the Clinician Type / Specialty dropdowns a third',
+     /return !x\.dim;[\s\S]*?\+'<\/div>'[\s\S]*?margin:10px 0 4px 15px">'\s*\n\s*\+seg\(CLN_TR_METRICS\.filter\(function\(x\)\{return x\.dim;\}\)\.map\(ddPill\)/.test(cardFn), true);
+  ck('  which open on Select…, not on a default value',
+     /sel=\(window\._clnTrDimV\|\|\{\}\)\[x\.dim\]\|\|''/.test(cardFn)&&/>Select…<\/option>/.test(cardFn), true);
   ck('dropdown measures render as selects, the rest as pills',
-     /return x\.dim\?ddPill\(x\):pill\(/.test(cardFn) && /<select aria-label=/.test(cardFn), true);
+     /<select aria-label=/.test(cardFn), true);
   ck('a pick sets the value and plots that measure',
      /onchange="setClnTrendDim\(/.test(cardFn), true);
 }
@@ -538,9 +542,20 @@ ck('and says plainly it is not the page filter', /not the page date filter/.test
   // The setter, RUN: picking a value also selects the measure it belongs to.
   const c={};c.window=c;let redrawn=0;vm.createContext(c);
   vm.runInContext("function _clnTrendRedraw(){globalThis.__r=(globalThis.__r||0)+1;}\n"
-    +cli.slice(cli.indexOf('window.setClnTrendDim='),cli.indexOf('// The measure\'s name as the legend')),c);
+    +cli.slice(cli.indexOf('const CLN_TR_METRICS=['),cli.indexOf('// The four `dim` measures'))
+    +cli.slice(cli.indexOf('window.toggleClnTrendMetric='),cli.indexOf('// The measure\'s name as the legend')),c);
   c.setClnTrendDim('spec','Dermatology','specpct','');
   ck('setClnTrendDim stores the pick and the measure', [c._clnTrDimV.spec,c._clnTrendMetricV,c.__r],['Dermatology','specpct',1]);
+  c.setClnTrendDim('type','MD/DO','type','');
+  ck('  one dimension at a time: the other is cleared', JSON.stringify(c._clnTrDimV), '{"type":"MD/DO"}');
+  c.pickClnTrendDim('type','typepct','',null);
+  ck('  the name of a picked dimension switches count to share', [c._clnTrendMetricV,c._clnTrDimV.type], ['typepct','MD/DO']);
+  c.toggleClnTrendMetric('cost','');
+  ck('a plain measure clears the row', [c._clnTrendMetricV,JSON.stringify(c._clnTrDimV)], ['cost','{}']);
+  let opened=0;c.pickClnTrendDim('spec','spec','',{nextElementSibling:{showPicker(){opened++;}}});
+  ck('  with nothing picked, the name opens the dropdown and plots nothing', [opened,c._clnTrendMetricV], [1,'cost']);
+  c.setClnTrendDim('spec','Dermatology','spec','');c.setClnTrendDim('spec','','spec','');
+  ck('Select… returns to the last plain measure', [c._clnTrendMetricV,JSON.stringify(c._clnTrDimV)], ['cost','{}']);
 }
 // The worker ships the specialty mix per bucket for both populations, alongside
 // the type mix, and rolls it up the same way.
