@@ -357,6 +357,7 @@ ck('without Recurly the app’s active state counts (discarded and test brands o
 ck('  its active part is exactly the app’s Active Brands card (_baSummary)',BN.active,W._baSummary(BOOK).total);
 const BC=W.bdBrandPartners([{id:1,name:'A',hubspotCompanyId:55,recurly:rcB('invoice',5)},{id:2,name:'B',recurly:rcB('trial')},{id:3,name:'C',hubspotCompanyId:77,recurly:rcB('expired')}],RC,true);
 ck('with ids: the partners\u2019 app ids, their names in step and the HubSpot companies they have, an ended brand\u2019s left out',[BC.ids,BC.names,BC.cos],[['1','2'],['A','B'],['55']]);
+ck('  and which of them are Pilot Brands: live or waiting, also when billing, never converted or ended',W.bdBrandPartners(BOOK,RC,true).pilotIds,['5','6','7','8']);
 ck('no meta at all is read as Recurly not read',W.bdBrandPartners(BOOK).recurly,false);
 ck('an empty book counts nothing',W.bdBrandPartners([],RC).n,0);
 
@@ -371,6 +372,7 @@ ck('an empty book counts nothing',W.bdBrandPartners([],RC).n,0);
   ck('the read sends Brand Partners, dated by the brand book',[r1.n,r1.prev,r1.asOf],[8,null,'2026-12-11T17:00:00.000Z']);
   ck('  with the pilot count (live + waiting) and the partners\u2019 app ids',[r1.pilots,r1.ids],[4,['1','2','3','5','6','7','8','9']]);
   ck('  and, for the brand list, their names in step and whether Recurly was read',[r1.names[3],r1.names.length,r1.recurly],['Live Pilot',8,true]);
+  ck('  and as many pilot ids as pilot_brands_active counts',[r1.pilotIds.length,r1.pilotIds],[r1.pilots,['5','6','7','8']]);
   ck('  and their HubSpot company ids, where they have one',r1.cos,[]);
   ck('  and the pilot conversion counts',r1.conv,{ended:0,converted:0,prevEnded:0,prevConverted:0});
   ck('  from the lite brand book, once',reads,1);
@@ -547,13 +549,14 @@ W.INTRANET_METRICS.length=0;W.INTRANET_METRICS.push(...ALL);
     {BRAND_KEY:'2',PRODUCTS:null,HOSTS:null,TYPES:null,CONCERNS:null,LIVE:null,DOM:'bigagency.com',LOGO:'https://logos.example.test/2'},
     {BRAND_KEY:'3',PRODUCTS:1,HOSTS:'quillby.co',TYPES:'Topicals',CONCERNS:'Other',LIVE:'clinicianai|something_new',DOM:'quillby.co',LOGO:'http://logos.example.test/3'},
   ];
-  const L=W.intranetBrandList(['1','2','3','4','5','6'],['Larkmoor (pilot)','Fennimore','Quillby','Signed Today','Acme Demo','Testosil'],ROWS);
-  ck('a brand with everything',L[0],{id:'1',name:'Larkmoor',website:'larkmoor.com',logo_url:'https://logos.example.test/1',product_types:['Topicals','Vitamins / supplements'],concerns:['Gut health'],product_count:4,live_products:['badge','reviews']});
-  ck('  a brand with no products yet: no agency website or logo, no count of 0',L[1],{id:'2',name:'Fennimore',website:null,logo_url:null,product_types:[],concerns:[],product_count:null,live_products:[]});
+  const L=W.intranetBrandList(['1','2','3','4','5','6'],['Larkmoor (pilot)','Fennimore','Quillby','Signed Today','Acme Demo','Testosil'],['2','4'],ROWS);
+  ck('a brand with everything',L[0],{id:'1',name:'Larkmoor',website:'larkmoor.com',logo_url:'https://logos.example.test/1',product_types:['Topicals','Vitamins / supplements'],concerns:['Gut health'],product_count:4,live_products:['badge','reviews'],pilot:false});
+  ck('  a brand with no products yet: no agency website or logo, no count of 0',L[1],{id:'2',name:'Fennimore',website:null,logo_url:null,product_types:[],concerns:[],product_count:null,live_products:[],pilot:true});
+  ck('  pilot is a plain true or false for every brand',L.map(b=>b.pilot),[false,true,false,true,false]);
   ck('  a product group the intranet does not know and a plain http logo are left out',[L[2].live_products,L[2].logo_url],[['clinicianai'],null]);
   ck('  a brand too new for the nightly copy goes with its name; demo and test names do not go, Testosil does',L.slice(3).map(b=>b.name),['Signed Today','Testosil']);
-  const FIELDS=['concerns','id','live_products','logo_url','name','product_count','product_types','website'];
-  ck('only the eight agreed fields ever leave',L.every(b=>JSON.stringify(Object.keys(b).sort())===JSON.stringify(FIELDS)),true);
+  const FIELDS=['concerns','id','live_products','logo_url','name','pilot','product_count','product_types','website'];
+  ck('only the nine agreed fields ever leave',L.every(b=>JSON.stringify(Object.keys(b).sort())===JSON.stringify(FIELDS)),true);
   if(fs.existsSync(DOC)){
     const sec=fs.readFileSync(DOC,'utf8').split('\n## The brand list')[1].split(/\n## /)[0].split('`live_products` follows')[0];
     const doc=[...sec.matchAll(/^\| (`[a-z_`, ]+) \|/gm)].flatMap(m=>m[1].match(/[a-z_]+/g)).filter(k=>!['generated_at','brands'].includes(k)).sort();
@@ -581,7 +584,7 @@ W.INTRANET_METRICS.length=0;W.INTRANET_METRICS.push(...ALL);
   const realMb=W.mbQuery,realY=W.yesterdayET;let asks=[],back=ROWS;
   W.yesterdayET=()=>new Date(Date.UTC(2026,11,10));
   W.mbQuery=async(env,sql)=>{asks.push(sql);if(back instanceof Error)throw back;return back;};
-  const ACTIVE={ids:['1','2','3','4'],names:['Larkmoor','Fennimore','Quillby','Signed Today'],recurly:true,asOf:'2026-12-11T15:00:00.000Z'};
+  const ACTIVE={ids:['1','2','3','4'],names:['Larkmoor','Fennimore','Quillby','Signed Today'],pilotIds:['2'],recurly:true,asOf:'2026-12-11T15:00:00.000Z'};
   const go=async(active,status,body)=>{calls=[];logs.length=0;asks=[];W.fetch=answer(status||200,body||{saved:4,changed:2,added:1,removed:0,warnings:[]});return W.intranetPushBrands(ENV,active);};
   const r=await go(ACTIVE),b=JSON.parse(calls[0].init.body);
   ck('one POST to /api/ingest/brands with the same token',[calls.length,calls[0].u,calls[0].init.headers['CF-Access-Client-Id'],calls[0].init.redirect],[1,'https://intranet.example.test/api/ingest/brands','abc.access','manual']);
@@ -590,6 +593,7 @@ W.INTRANET_METRICS.length=0;W.INTRANET_METRICS.push(...ALL);
   const held=async(a,m)=>{const x=await go(a);return [x.ok,calls.length,logs.some(l=>l.startsWith('error')&&l.includes(m))];};
   ck('nothing is sent without the Brand Partners',await held(null,'could not be read'),[false,0,true]);
   ck('  without Recurly (a different count: brands would flicker)',await held({...ACTIVE,recurly:false},'Recurly was not read'),[false,0,true]);
+  ck('  without knowing which are pilots (an older cached read)',await held({...ACTIVE,pilotIds:null},'pilots could not be read'),[false,0,true]);
   ck('  with an id that is not a number, which never reaches the SQL',[await held({...ACTIVE,ids:['1','2','3','4) or (1=1']},'unexpected ids'),asks.length],[[false,0,true],0]);
   back=new Error('Metabase query failed: x');ck('  when Metabase fails',await held(ACTIVE,'could not be read: Metabase query failed'),[false,0,true]);
   back=ROWS.slice(0,1);ck('  when fewer than half the brands come back',await held(ACTIVE,'only 1 of 4'),[false,0,true]);

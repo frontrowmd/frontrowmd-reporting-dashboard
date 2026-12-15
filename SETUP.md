@@ -145,10 +145,10 @@ and secret as the metrics.
   the word demo or test. A real brand with one of those words would be left out
   too: change the rule in `intranetBrandList`.
 - **What is sent:** id, name, website, logo, product types, health concerns,
-  number of products, and which of the four FrontrowMD products are live (the
-  Billing tab's rule, last 30 complete days). Every employee can see the page,
-  so never add prices, contacts, plans, pilot or contract status, notes or
-  compliance flags. `tests/t_intranet.js` fails if another field is added.
+  number of products, which of the four FrontrowMD products are live (the
+  Billing tab's rule, last 30 complete days), and whether it is a pilot: the
+  brands `pilot_brands_active` counts. Every employee can see the page, so
+  never add prices, contacts, plans, contract status, notes or compliance flags. `tests/t_intranet.js` fails if another field is added.
 - **Website and logo:** HubSpot's company is often the brand's parent or agency,
   so its product links decide (`intranetBrandSite`). A wrong one is fixed on the
   intranet in Admin → Brands, and stays fixed.

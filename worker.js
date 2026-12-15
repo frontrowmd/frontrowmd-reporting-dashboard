@@ -4702,12 +4702,13 @@ function bdBrandKind(b, rcOk) {
 // Brands too (live + waiting to start)"): section 01's Active Brands + Pilot
 // Brands, each brand ONCE. `active` alone is exactly the Active Brands card.
 // withIds adds `ids` and `names` (the counted brands' app ids and names, in
-// step) and `cos` (the HubSpot company ids they have). Names go only into the
+// step), `pilotIds` (the ids counted as Pilot Brands) and `cos` (the HubSpot
+// company ids they have). Names go only into the
 // intranet's brand list, never into a metric.
 function bdBrandPartners(brands, meta, withIds) {
   const rcOk = !!(meta && meta.recurly && meta.recurly.ok);
   const s = { n: 0, active: 0, pilotsLive: 0, pilotsWaiting: 0, overlap: 0, recurly: rcOk };
-  if (withIds) { s.ids = []; s.names = []; s.cos = []; }
+  if (withIds) { s.ids = []; s.names = []; s.pilotIds = []; s.cos = []; }
   for (const b of brands || []) {
     const k = bdBrandKind(b, rcOk);
     if (k.a) s.active++;
@@ -4716,7 +4717,7 @@ function bdBrandPartners(brands, meta, withIds) {
     if (k.a && k.p) s.overlap++;
     if (k.a || k.p) {
       s.n++;
-      if (withIds) { s.ids.push(String(b.id)); s.names.push(String(b.name || '').slice(0, 200)); if (b.hubspotCompanyId) s.cos.push(String(b.hubspotCompanyId)); }
+      if (withIds) { s.ids.push(String(b.id)); s.names.push(String(b.name || '').slice(0, 200)); if (k.p) s.pilotIds.push(String(b.id)); if (b.hubspotCompanyId) s.cos.push(String(b.hubspotCompanyId)); }
     }
   }
   return s;
@@ -14240,7 +14241,7 @@ function intranetActiveHistory(hist, today, n) {
 // minutes because the push runs every 15. Until 2026-12-11 it was Active
 // Brands alone, read through the chat's BD Tracker summary.
 async function intranetActiveBrands(env, today) {
-  const s = await kvCachedFetch(env, 'intranet_active_v4_' + today, INTRANET_CACHE_SEC, async () => {
+  const s = await kvCachedFetch(env, 'intranet_active_v5_' + today, INTRANET_CACHE_SEC, async () => {
     const app = await fetchBdApp(env, { lite: true });
     if (!app || !app.brands || !app.brands.length) throw new Error('the BD Tracker brand book came back empty');
     const p = bdBrandPartners(app.brands, app.meta, true);
@@ -14262,8 +14263,8 @@ async function intranetActiveBrands(env, today) {
   }
   // pilots, conv, ids and cos ride along for pilot_brands_active,
   // pilot_conversion_pct, the widget brand counts and the churned brands;
-  // ids, names and recurly for the brand list (intranetPushBrands).
-  return { names: s.names || [], recurly: !!s.recurly, n: s.n, prev: h.prev, asOf: s.asOf, pilots: s.pilotsLive + s.pilotsWaiting, conv: s.conv || null, ids: s.ids || [], cos: s.cos || [] };
+  // ids, names, pilotIds and recurly for the brand list (intranetPushBrands).
+  return { names: s.names || [], pilotIds: s.pilotIds || null, recurly: !!s.recurly, n: s.n, prev: h.prev, asOf: s.asOf, pilots: s.pilotsLive + s.pilotsWaiting, conv: s.conv || null, ids: s.ids || [], cos: s.cos || [] };
 }
 
 // Pilot conversion (pilot_conversion_pct, 2026-12-11): of the paid pilots that
@@ -14784,9 +14785,12 @@ async function intranetPush(env) {
 //   * Always the FULL list: a brand left out comes off the page. So when any
 //     part could not be read, nothing is sent and the page keeps its last list.
 //   * Only these fields ever leave: id, name, website, logo_url, product_types,
-//     concerns, product_count, live_products. Every employee can see the page:
-//     no contacts, prices, plans, pilot or contract status, notes or compliance
+//     concerns, product_count, live_products, pilot. Every employee can see the
+//     page: no contacts, prices, plans, contract status, notes or compliance
 //     flags, and "(pilot)" / "(restart)" are taken off the names.
+//   * pilot is a plain true or false (Alex, 2026-12-15), by the Pilot Brands rule
+//     (bdBrandKind: live, or paid and waiting to start). An ended or converted
+//     pilot is false.
 //   * Ids and names come from the live brand book; the rest is Metabase's
 //     nightly copy. A brand that signed today goes with its name alone and gets
 //     its details the next morning.
@@ -14877,10 +14881,10 @@ function intranetBrandName(s) {
   return String(s || '').replace(/\(\s*(?:re-?start|pilot|new deal)\s*\)/gi, ' ').replace(/-\s*new deal\b/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 100).trim();
 }
 
-// The list from the brand book's partners (ids and names, in step) and the
-// query's rows. Pure, so the tests can check every field.
-function intranetBrandList(ids, names, rows) {
-  const by = {};
+// The list from the brand book's partners (ids and names, in step, and which
+// ids are pilots) and the query's rows. Pure, so the tests can check every field.
+function intranetBrandList(ids, names, pilotIds, rows) {
+  const by = {}, pilots = new Set(pilotIds);
   for (const r of rows || []) by[String(r.BRAND_KEY)] = r;
   const parts = v => String(v || '').split('|').filter(Boolean);
   const out = [];
@@ -14894,6 +14898,7 @@ function intranetBrandList(ids, names, rows) {
       product_types: parts(r.TYPES), concerns: parts(r.CONCERNS),
       product_count: Number(r.PRODUCTS) > 0 ? Number(r.PRODUCTS) : null,
       live_products: INTRANET_BRAND_PRODUCTS.filter(k => live.includes(k)),
+      pilot: pilots.has(id),
     });
   });
   return out;
@@ -14907,6 +14912,7 @@ async function intranetPushBrands(env, active) {
   // the page and come back an hour later.
   if (!active.recurly) return stop('Recurly was not read');
   if (active.ids.length !== (active.names || []).length || active.ids.some(id => !/^\d+$/.test(id))) return stop('the Brand Partners have unexpected ids');
+  if (!Array.isArray(active.pilotIds)) return stop('which brands are pilots could not be read');
   const y = fmt(yesterdayET()), from = intranetDay(y, -29);
   const read = new Date().toISOString();
   let rows = [];
@@ -14920,10 +14926,10 @@ async function intranetPushBrands(env, active) {
   for (const k of ['PRODUCTS', 'TYPES', 'CONCERNS', 'LIVE', 'DOM']) {
     if (!rows.some(r => r[k])) return stop('no brand has any ' + k);
   }
-  const brands = intranetBrandList(active.ids, active.names, rows);
+  const brands = intranetBrandList(active.ids, active.names, active.pilotIds, rows);
   const n = k => brands.filter(b => (Array.isArray(b[k]) ? b[k].length : b[k] != null)).length;
   console.log('intranet brands: ' + brands.length + ' of ' + active.ids.length + ' Brand Partners, ' + n('website') + ' with a website, '
-    + n('logo_url') + ' with a logo, ' + n('live_products') + ' with a product live');
+    + n('logo_url') + ' with a logo, ' + n('live_products') + ' with a product live, ' + brands.filter(b => b.pilot).length + ' pilots');
   const a = await intranetSend(env, '/api/ingest/brands', { generated_at: [active.asOf, read].filter(Boolean).sort()[0], brands }, 'intranet brands');
   if (!a) return { ok: false };
   if (a.status !== 200) {
