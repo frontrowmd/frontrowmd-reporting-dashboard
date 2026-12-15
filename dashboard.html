@@ -3201,6 +3201,7 @@ function _irTileFooterDash(cur,pv,lmv,fmt,inv){
     const col=dv===0?'rgba(255,255,255,.55)':(good?'#7EE0B8':'#FF9B8F');
     const pct=prev!==0?Math.abs(dv/prev)*100:null;
     const vs=fmt==='$'?('$'+Math.abs(Math.round(dv)).toLocaleString())
+           :fmt==='$2'?('$'+Math.abs(dv).toFixed(2))   // cents: a CPC moves by less than $1
            :fmt==='%'?(Math.abs(dv).toFixed(2)+'%')
            :Math.abs(Math.round(dv)).toLocaleString();
     return '<div style="display:flex;gap:5px"><span style="color:rgba(255,255,255,.45);min-width:34px">'+lbl+'</span>'
@@ -12581,7 +12582,17 @@ function _dashKmModel(d){
   const visitorsLMV=d.webPerformance.visitors&&d.webPerformance.visitors.lastMonth&&d.webPerformance.visitors.lastMonth.value;
   const _cvrOf=(n,v)=>(v>0&&n!=null)?(n/v*100):null;
   const _cvrReg=_cvrOf(_regC,visitors),_cvrRegPV=_cvrOf(_regP,visitorsPV),_cvrRegLM=_cvrOf(_regL,visitorsLMV);
-  return {em,qd,cpqd,cpqdPV,cpqdLMV,_regC,_preC,_bothC,_acqP,_acqO,_acqU,_acqOK,
+  // Meta CPC and CTR, the CVR tile's extra lines (2026-12-15). The Meta channel
+  // only: Clinician Targeting campaigns are their own channel. Clicks are Meta's
+  // ALL clicks, the same field every other CTR here uses. Each window is pooled
+  // over its own counts; null (a dash) with no clicks / impressions.
+  const _mt=(d.adSpend&&d.adSpend.channels&&d.adSpend.channels.meta)||{};
+  const _cpcOf=(sp,ck)=>(sp!=null&&ck>0)?sp/ck:null;
+  const _ctrOf=(ck,im)=>(ck!=null&&im>0)?ck/im*100:null;
+  const _meta={spend:_mt.spend,clicks:_mt.clicks,impressions:_mt.impressions,
+    cpc:_cpcOf(_mt.spend,_mt.clicks),cpcP:_cpcOf(_mt.priorSpend,_mt.priorClicks),cpcL:_cpcOf(_mt.priorMonthSpend,_mt.priorMonthClicks),
+    ctr:_ctrOf(_mt.clicks,_mt.impressions),ctrP:_ctrOf(_mt.priorClicks,_mt.priorImpressions),ctrL:_ctrOf(_mt.priorMonthClicks,_mt.priorMonthImpressions)};
+  return {em,qd,cpqd,cpqdPV,cpqdLMV,_meta,_regC,_preC,_bothC,_acqP,_acqO,_acqU,_acqOK,
     _npPct,_npPctPV,_npPctLM,_preShare,_preShareP,_preShareL,_k10C,_k10Share,_k10ShareP,_k10ShareL,_spC,
     _cRegC,_cRegP,_cRegL,_cPaidC,_cPaidP,_cPaidL,_cvrReg,_cvrRegPV,_cvrRegLM,visitors};
 }
@@ -12772,7 +12783,7 @@ function _brandKeyMetricsHTML(d,opt){
   const _preShare=M._preShare,_preShareP=M._preShareP,_preShareL=M._preShareL;
   const _spC=M._spC,_cRegC=M._cRegC,_cRegP=M._cRegP,_cRegL=M._cRegL;
   const _cPaidC=M._cPaidC,_cPaidP=M._cPaidP,_cPaidL=M._cPaidL;
-  const _cvrReg=M._cvrReg,_cvrRegPV=M._cvrRegPV,_cvrRegLM=M._cvrRegLM,visitors=M.visitors;
+  const _cvrReg=M._cvrReg,_cvrRegPV=M._cvrRegPV,_cvrRegLM=M._cvrRegLM,visitors=M.visitors,_mta=M._meta;
   // Five headline tiles over the Revenue Outcome card, in one container, the
   // same shape the Irfan page uses. Built HERE rather than earlier because CVR
   // Regular comes from the Conversion Funnel block above; DOM order is fixed by
@@ -12877,15 +12888,16 @@ function _brandKeyMetricsHTML(d,opt){
   // shows up even while Pre-Launch % holds steady. Computed in _dashKmModel
   // beside Pre-Launch % itself; a dash on a pre-v47 payload.
   const _k10C=M._k10C,_k10Share=M._k10Share,_k10ShareP=M._k10ShareP,_k10ShareL=M._k10ShareL;
-  const _k10Line='<div style="margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.14)">'
-    // Styled like .tlbl but NOT that class: this is a second line inside one
-    // tile, and the tile counts (and the Jump To row) key off .tlbl.
-    +'<div style="font-family:var(--font-h);font-size:11px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">0-10K % of Regular</div>'
-    +'<div style="font-family:var(--font-h);font-size:22px;font-weight:700;line-height:1.1">'+(_k10Share!=null?_k10Share.toFixed(1)+'%':'\u2014')+'</div>'
-    +'<div class="irf-calc">'+(_k10C!=null?fN(_k10C):'\u2014')+' \u00f7 '+fN(_regC)+' regular demos</div>'
-    // Down is green here too: a rising share of 0-10K brands is the drift to watch.
-    +_kmFoot(_k10Share,_k10ShareP,_k10ShareL,'%',true)
-    +'</div>';
+  // Styled like .tlbl but NOT that class: this is a second line inside one
+  // tile, and the tile counts (and the Jump To row) key off .tlbl.
+  const _subLine=(lbl,val,calc,foot)=>'<div style="margin-top:10px;padding-top:9px;border-top:1px solid rgba(255,255,255,.14)">'
+    +'<div style="font-family:var(--font-h);font-size:11px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">'+lbl+'</div>'
+    +'<div style="font-family:var(--font-h);font-size:22px;font-weight:700;line-height:1.1">'+val+'</div>'
+    +'<div class="irf-calc">'+calc+'</div>'+foot+'</div>';
+  // Down is green here too: a rising share of 0-10K brands is the drift to watch.
+  const _k10Line=_subLine('0-10K % of Regular',_k10Share!=null?_k10Share.toFixed(1)+'%':'\u2014',
+    (_k10C!=null?fN(_k10C):'\u2014')+' \u00f7 '+fN(_regC)+' regular demos',
+    _kmFoot(_k10Share,_k10ShareP,_k10ShareL,'%',true));
   kmh+=_kmTile('Pre-Launch %',_preShare!=null?_preShare.toFixed(1)+'%':'\u2014',
     fN(_preC)+' \u00f7 '+fN(_bothC)+' demos booked',
     _kmFoot(_preShare,_preShareP,_preShareL,'%',true),_k10Line,
@@ -12894,7 +12906,15 @@ function _brandKeyMetricsHTML(d,opt){
     +'the Demo Composition pie, so this is that pie\u2019s first slice as a number.');
   kmh+=_kmTile('CVR \u00b7 Regular',_cvrReg!=null?_cvrReg.toFixed(2)+'%':'\u2014',
     fN(_regC)+' \u00f7 '+fN(visitors)+' visitors',
-    _kmFoot(_cvrReg,_cvrRegPV,_cvrRegLM,'%',false));
+    _kmFoot(_cvrReg,_cvrRegPV,_cvrRegLM,'%',false),
+    // The Meta traffic behind that rate: what a click costs and how often an ad
+    // earns one. A cheaper click is green, a higher CTR is green.
+    _subLine('CPC \u00b7 Meta',_mta.cpc!=null?'$'+_mta.cpc.toFixed(2):'\u2014',
+      _mta.cpc!=null?f$(_mta.spend)+' \u00f7 '+fN(_mta.clicks)+' clicks':'',
+      _kmFoot(_mta.cpc,_mta.cpcP,_mta.cpcL,'$2',true))
+    +_subLine('CTR \u00b7 Meta',_mta.ctr!=null?_mta.ctr.toFixed(2)+'%':'\u2014',
+      _mta.ctr!=null?fN(_mta.clicks)+' \u00f7 '+fN(_mta.impressions)+' impressions':'',
+      _kmFoot(_mta.ctr,_mta.ctrP,_mta.ctrL,'%',false)));
   kmh+='</div>';
   // Revenue Outcome moves here from the Snapshot row, which is now full width.
   kmh+='<div id="t-revenue'+sfx+'"></div>';

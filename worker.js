@@ -894,7 +894,7 @@ function mapUtmToChannel(src, med) {
 // /api/data response-cache version. Bump on any payload-shape change so a new
 // deploy can't serve the previous build's cached payload. v7: Reddit + OpenAI
 // channels added, PENDING_CHANNELS emptied.
-const API_CACHE_VER = 'v60';   // v60: Revenue Outcome pilot share by the app's pilot rule (markAppPilots). v59: clinician funnel byTS / tsOpts + composition.byTypeSpec (Type x Specialty filters). v58: Derm = dermatologists from the Derm campaign.
+const API_CACHE_VER = 'v61';   // v61: adSpend.channels carry clicks/impressions, prior + prior month (Meta CPC/CTR on the CVR tile). v60: Revenue Outcome pilot share by the app's pilot rule (markAppPilots). v59: clinician funnel byTS / tsOpts + composition.byTypeSpec (Type x Specialty filters). v58: Derm = dermatologists from the Derm campaign.
                                // v57: clinician spend + contacts split core / LAL / Derm (Key Metrics row 2).
                                // v56: Acquisition Specialty pie merges duplicate specialty names.
                                // v55: Acquisition Type pie groups MD/DO, NP, PA, RDN spellings.
@@ -8551,6 +8551,14 @@ function buildResponse(current, prior, priorMonth, isAllTime, ownerMap, windowTy
       label: CHANNEL_LABELS[ch], spend: c.adSpend.channels[ch]?.spend||0,
       windsorDemos: _mc ? _mc.total : (c.adSpend.channels[ch]?.windsorDemos||0),
       ctr: c.adSpend.channels[ch]?.ctr||0,
+      // Raw counts for all three windows, so the page can derive CPC and CTR
+      // as pooled ratios (the Key Metrics CVR tile shows Meta's).
+      clicks: c.adSpend.channels[ch]?.clicks||0,
+      impressions: c.adSpend.channels[ch]?.impressions||0,
+      priorClicks: p.adSpend?.channels?.[ch]?.clicks??null,
+      priorImpressions: p.adSpend?.channels?.[ch]?.impressions??null,
+      priorMonthClicks: pm.adSpend?.channels?.[ch]?.clicks??null,
+      priorMonthImpressions: pm.adSpend?.channels?.[ch]?.impressions??null,
       budget: budgets[ch]||0,
       pendingConnector: PENDING_CHANNELS.has(ch),
       // Renders as its own row but must not feed any roll-up KPI (spend total,

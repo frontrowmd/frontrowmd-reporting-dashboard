@@ -116,6 +116,25 @@ const D=dt=>({executiveSummary:{_meta:{totalSpend:1000,pTotalSpend:900,pmTotalSp
   ck('a pre-v47 payload shows a dash, not 0% or NaN',[M0._k10Share===null,M0._k10ShareP===null],[true,true]);
 }
 
+// ── 3b. The CVR tile's Meta CPC / CTR lines ─────────────────────────────────
+{
+  vm.runInContext(fn(cli,'_irTileFooterDash')+'\nglobalThis._irTileFooterDash=_irTileFooterDash;',ctx);
+  const P=D({});P.adSpend.channels={meta:{spend:1000,clicks:400,impressions:20000,priorSpend:900,priorClicks:300,priorImpressions:20000,
+    priorMonthSpend:1000,priorMonthClicks:500,priorMonthImpressions:20000},clinician:{spend:999,clicks:9999,impressions:99999,kpiExcluded:true}};
+  const M=ctx._dashKmModel(P)._meta;
+  ck('Meta CPC and CTR, each window over its own counts',[M.cpc,M.cpcP,M.cpcL,M.ctr,M.ctrP,M.ctrL],[2.5,3,2,2,1.5,2.5]);
+  const h=ctx._brandKeyMetricsHTML(P,{sfx:'',hideCpqd:false,win:'mtd'});
+  const c=h.indexOf('CVR \u00b7 Regular'),i=h.indexOf('CPC \u00b7 Meta'),j=h.indexOf('CTR \u00b7 Meta');
+  ck('both render inside the CVR tile, CPC then CTR',[c>0&&i>c&&j>i,/\$2\.50/.test(h.slice(i,j)),/\$1,000 ÷ 400 clicks/.test(h.slice(i,j)),/2\.00%/.test(h.slice(j)),/400 ÷ 20,000 impressions/.test(h.slice(j))],[true,true,true,true,true]);
+  ck('  CPC deltas keep cents, and a cheaper click is green',/#7EE0B8">↓ −\$0\.50 \(−16\.7%\)/.test(h.slice(i,j)),true);
+  ck('  a dearer one is red',/#FF9B8F">↑ \+\$0\.50 \(\+25\.0%\)/.test(h.slice(i,j)),true);
+  ck('  and a higher CTR is green',/#7EE0B8">↑ \+0\.50%/.test(h.slice(j)),true);
+  const M0=ctx._dashKmModel(D({}))._meta;
+  ck('no Meta data is a dash, not $0 or NaN',[M0.cpc,M0.ctr],[null,null]);
+  ck('the payload ships the counts for all three windows',
+     ['clicks: c\\.','impressions: c\\.','priorClicks: p\\.','priorImpressions: p\\.','priorMonthClicks: pm\\.','priorMonthImpressions: pm\\.'].map(k=>new RegExp('\\n      '+k+'adSpend').test(src)),[true,true,true,true,true,true]);
+}
+
 // ── 4. The Trend measure ────────────────────────────────────────────────────
 {
   const T={console,window:{},f$:v=>'$'+v,fN:v=>String(v)};vm.createContext(T);
