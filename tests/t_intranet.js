@@ -66,7 +66,7 @@ ck('every unit fits in 20 characters',W.INTRANET_METRICS.concat(W.INTRANET_METRI
 // ── 2. A full read ──────────────────────────────────────────────────────────
 const FULL={
   active:{n:214,prev:200,asOf:'2026-12-04T15:00:00.000Z',pilots:154,conv:{ended:8,converted:3,prevEnded:4,prevConverted:1},ids:['1','2']},
-  clinicians:{n:2331,n30:1743,asOf:'2026-12-04T15:00:30.000Z'},
+  clinicians:{n:4233,n30:4003,asOf:'2026-12-04T15:00:30.000Z'},
   widgets:{total:878779355,totalBefore:679788088,last30:198991267,prev30:105066259,asOf:'2026-12-04T15:01:00.000Z'},
   demos:{cur:41,prior:50,booked:97,bookedPrior:120,asOf:'2026-12-04T15:02:00.000Z'},
   signups:{cur:0,prior:0,asOf:'2026-12-04T14:40:00.000Z'},
@@ -92,7 +92,7 @@ ck('generated_at is ISO 8601 with a zone',P.generated_at,'2026-12-04T14:40:00.00
 ck('every value_display stays short enough for six to share a row (7 chars max)',P.metrics.filter(m=>m.value_display.length>7).map(m=>m.key),[]);
 ck('the body survives JSON unchanged (no NaN, no Infinity, no -0)',JSON.parse(JSON.stringify(P)),P);
 ck('Active Brands',by('active_brands'),{key:'active_brands',value_display:'214',value_numeric:214,delta_pct:7,delta_label:'vs same day last month',unit:'brands'});
-ck('Clinicians in Network, with its 30-day growth',by('clinicians_in_network'),{key:'clinicians_in_network',value_display:'2,331',value_numeric:2331,delta_pct:33.7,delta_label:'vs 30 days ago',unit:'clinicians'});
+ck('Clinicians in Network, with its 30-day growth',by('clinicians_in_network'),{key:'clinicians_in_network',value_display:'4,233',value_numeric:4233,delta_pct:5.7,delta_label:'vs 30 days ago',unit:'clinicians'});
 ck('widget views, all time',by('widget_views_total'),{key:'widget_views_total',value_display:'878.8M',value_numeric:878779355,delta_pct:29.3,delta_label:'vs 30 days ago',unit:'views'});
 ck('widget views, last 30 days',by('widget_views_30d'),{key:'widget_views_30d',value_display:'199.0M',value_numeric:198991267,delta_pct:89.4,delta_label:'vs prior 30 days',unit:'views'});
 ck('Regular Demos, % of the 150 goal; delta on the counts',by('brand_demos_goal_pct'),{key:'brand_demos_goal_pct',value_display:'27%',value_numeric:27.3,delta_pct:-18,delta_label:'vs same days last month',unit:'percent'});
@@ -179,13 +179,18 @@ ck('a read that is not Recurly\u2019s is not written into the history',W.intrane
 
 // ── 8. The widget query ─────────────────────────────────────────────────────
 const sql=W.intranetWidgetSql('2026-12-03');
-// Clinicians in Network: Alex's "sign-up or active" (2026-12-04).
+// Clinicians in Network: every clinician at an approved practice (Alex,
+// 2026-12-15), by the app's share-count rule without its two waiting rules.
 const cq=W.INTRANET_CLINICIANS_SQL;
-ck('clinicians: finished the sign-up intake (Preferences Complete)',/nullif\(trim\(pp\.preferences_completed_at\), ''\) is not null/.test(cq),true);
-ck('  or wrote a review (shared or approved)',/stg_notes where status in \('shared', 'approved'\)/.test(cq),true);
-ck('  or accepted samples',/stg_review_group_commitments where accepted_samples = true/.test(cq),true);
-ck('  or approved for samples',/c\.eligible_for_samples = 'eligible'/.test(cq),true);
-ck('  counts only: no name, email or other clinician field comes back',/select count\(\*\) as n, sum\(iff\(since <= dateadd\(day, -30, sysdate\(\)\), 1, 0\)\) as n_30d_ago from net$/.test(cq),true);
+ck('clinicians: today\u2019s count is active practices that were not removed',/select sum\(iff\(discarded_at is null and status = 'active', clinicians, 0\)\) as n,/.test(cq),true);
+ck('  practice size before May 2026, signed clinicians after',/iff\(pp\.created_at >= '2026-05-01', coalesce\(pp\.signed_clinician_count, 0\), pp\.providers_part_of_practice\) as clinicians/.test(cq),true);
+ck('  approved: the extra form is done, or an older practice that is not virtual',/pp\.extra_form_completed_at is not null or \(pp\.created_at < '2026-02-11' and pp\.channel <> 'virtual'\)/.test(cq),true);
+ck('  a practice size of 0 is out',/where pp\.providers_part_of_practice <> 0/.test(cq),true);
+ck('  the waiting rules are not applied (5 days, 5 store visitors)',/store_users|, 5,|2026-12-02/.test(cq),false);
+ck('  30 days ago counts practices approved by then, adding back any removed since',/since <= dateadd\(day, -30, sysdate\(\)\)/.test(cq)&&/discarded_at > dateadd\(day, -30, sysdate\(\)\) and status <> 'test'/.test(cq),true);
+ck('  the old rule is gone',/preferences_completed_at|eligible_for_samples|stg_notes|accepted_samples/.test(cq),false);
+ck('  counts only: no name, email or other practice field comes back',/\)\)\s*\nselect sum\([\s\S]*\) as n,\s+sum\([\s\S]*\) as n_30d_ago from o$/.test(cq)&&!/name|email/.test(cq),true);
+ck('  under a new cache key, so the old count is never served as the new one',/'intranet_clinicians_v2_' \+ today/.test(src)&&!/intranet_clinicians_v1_/.test(src),true);
 ck('the widget query counts every widget view type and no page views',/usage_type like 'widget_view:%'/.test(sql)&&!/page_view/.test(sql),true);
 ck('  through yesterday only (today is still filling in)',/day <= '2026-12-03'::date/.test(sql),true);
 

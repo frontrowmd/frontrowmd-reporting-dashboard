@@ -14018,7 +14018,7 @@ const INTRANET_CRON = '2,17,32,47 * * * *';   // = wrangler.toml [triggers], cha
 // not say what happens when two cron expressions match the same minute.
 const INTRANET_METRICS = [
   { key: 'active_brands', unit: 'brands' },               // "Brand Partners": BD Tracker Active Brands + Pilot Brands (live + waiting to start), each brand once (Alex, 2026-12-11)
-  { key: 'clinicians_in_network', unit: 'clinicians' },   // clinicians signed up or active in the app (Alex, 2026-12-04)
+  { key: 'clinicians_in_network', unit: 'clinicians' },   // every clinician at an approved practice (Alex, 2026-12-15)
   { key: 'widget_views_total', unit: 'views' },           // every widget view since the data starts
   { key: 'widget_views_30d', unit: 'views' },             // widget views, last 30 complete days
   // Team metrics (2026-12-11): the keys the intranet's team pages suggest
@@ -14377,27 +14377,31 @@ async function intranetWidgetViews(env) {
   return d;
 }
 
-// Clinicians in Network (Alex, 2026-12-04: "sign-up or active"): a clinician
-// in the app (Snowflake copy, refreshed nightly) who finished the sign-up
-// intake (provider profile Preferences Complete), OR wrote a review (a note
-// shared or approved), accepted samples, or is approved for samples. The intake
-// field only exists from September 2026, so the second half is what counts the
-// established clinicians who joined before it (2026-12-04: 2,331 = 1,842 who
-// finished sign-up + 489 who did not but are active, 444 of them pre-September).
-// A clinician is counted from the earliest of those dates, or account creation
-// when only the approval holds (it has no date of its own); so the "30 days
-// ago" figure counts someone approved this month as already in. One row.
-const INTRANET_CLINICIANS_SQL = `with pf as (select c.id cid, try_to_timestamp(pp.preferences_completed_at) t
-    from staging.stg_clinicians c join staging.stg_provider_profiles pp on pp.id = c.provider_profile_id
-    where nullif(trim(pp.preferences_completed_at), '') is not null),
-  rv as (select clinician_id cid, min(created_at) t from staging.stg_notes where status in ('shared', 'approved') group by 1),
-  sm as (select clinician_id cid, min(created_at) t from staging.stg_review_group_commitments where accepted_samples = true group by 1),
-  net as (select c.id, coalesce(least(coalesce(pf.t, rv.t, sm.t), coalesce(rv.t, pf.t, sm.t), coalesce(sm.t, pf.t, rv.t)), c.created_at) since
-    from staging.stg_clinicians c left join pf on pf.cid = c.id left join rv on rv.cid = c.id left join sm on sm.cid = c.id
-    where pf.cid is not null or rv.cid is not null or sm.cid is not null or c.eligible_for_samples = 'eligible')
-select count(*) as n, sum(iff(since <= dateadd(day, -30, sysdate()), 1, 0)) as n_30d_ago from net`;
+// Clinicians in Network (Alex, 2026-12-15: "use Approved practices count"):
+// every clinician at an approved practice, counted as the app's share count
+// counts them. A practice is in when its account is active, its practice size
+// is not 0 and it is approved: a virtual practice, or any that joined since
+// Feb 11, 2026, once its extra form is done (credential approval stamps it).
+// Practices from before May 2026 count their practice size, newer ones their
+// signed clinicians. The share count's two waiting rules are left out: the 5
+// days after approval, and the 5 store visitors a practice from Dec 2, 2026 on
+// needs. 2026-12-15: 4,233 at 2,153 practices, 3,214 of them in office.
+// It replaced "sign-up or active" (clinicians with their own record: 2,516).
+// "30 days ago" = the practices approved by then at today's size, plus any
+// removed since. One switched off without being removed has no date, so it is
+// in neither figure. One row, counts only.
+const INTRANET_CLINICIANS_SQL = `with o as (select u.status, u.discarded_at,
+    iff(pp.created_at >= '2026-05-01', coalesce(pp.signed_clinician_count, 0), pp.providers_part_of_practice) as clinicians,
+    greatest(u.created_at, pp.created_at,
+      iff(pp.channel = 'virtual' or pp.created_at >= '2026-02-11', pp.extra_form_completed_at, pp.created_at)) as since
+    from staging.stg_provider_profiles pp join staging.stg_users u on u.role_type = 'Provider' and u.role_id = pp.provider_id
+    where pp.providers_part_of_practice <> 0
+      and (pp.extra_form_completed_at is not null or (pp.created_at < '2026-02-11' and pp.channel <> 'virtual')))
+select sum(iff(discarded_at is null and status = 'active', clinicians, 0)) as n,
+  sum(iff(since <= dateadd(day, -30, sysdate()) and ((discarded_at is null and status = 'active')
+    or (discarded_at > dateadd(day, -30, sysdate()) and status <> 'test')), clinicians, 0)) as n_30d_ago from o`;
 async function intranetClinicians(env, today) {
-  const d = await kvCachedFetch(env, 'intranet_clinicians_v1_' + today, INTRANET_CACHE_SEC, async () => {
+  const d = await kvCachedFetch(env, 'intranet_clinicians_v2_' + today, INTRANET_CACHE_SEC, async () => {
     const t0 = new Date().toISOString();
     const x = (await mbQuery(env, INTRANET_CLINICIANS_SQL))[0] || {};
     const o = { n: Number(x.N), n30: Number(x.N_30D_AGO), asOf: t0 };
