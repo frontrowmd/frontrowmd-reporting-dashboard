@@ -4701,18 +4701,22 @@ function bdBrandKind(b, rcOk) {
 // The intranet's Brand Partners (Alex, 2026-12-11: "include active Pilot
 // Brands too (live + waiting to start)"): section 01's Active Brands + Pilot
 // Brands, each brand ONCE. `active` alone is exactly the Active Brands card.
-// withIds adds `ids`: the counted brands' app ids (no names).
+// withIds adds `ids` and `cos`: the counted brands' app ids and HubSpot company
+// ids (no names).
 function bdBrandPartners(brands, meta, withIds) {
   const rcOk = !!(meta && meta.recurly && meta.recurly.ok);
   const s = { n: 0, active: 0, pilotsLive: 0, pilotsWaiting: 0, overlap: 0, recurly: rcOk };
-  if (withIds) s.ids = [];
+  if (withIds) { s.ids = []; s.cos = []; }
   for (const b of brands || []) {
     const k = bdBrandKind(b, rcOk);
     if (k.a) s.active++;
     if (k.p === 'live') s.pilotsLive++;
     else if (k.p === 'wait') s.pilotsWaiting++;
     if (k.a && k.p) s.overlap++;
-    if (k.a || k.p) { s.n++; if (withIds) s.ids.push(String(b.id)); }
+    if (k.a || k.p) {
+      s.n++;
+      if (withIds) { s.ids.push(String(b.id)); if (b.hubspotCompanyId) s.cos.push(String(b.hubspotCompanyId)); }
+    }
   }
   return s;
 }
@@ -14035,30 +14039,23 @@ const INTRANET_METRICS = [
   { key: 'clinicianai_brands', unit: 'brands' },          // Brand Partners with ClinicianAI live, last 30 complete days
   { key: 'website_visitors_30d', unit: 'visitors' },      // the Brand Dashboard's Visitors (GA4), last 30 complete days
   { key: 'demo_click_rate_30d', unit: 'percent' },        // its demo clicks ÷ visitors, last 30 complete days
-];
-// Team metrics the intranet suggests that are NOT sent (2026-12-11), because
-// no Dashboard read or definition gives them; each needs Alex's definition:
-//   clinicians_onboarded_mtd       "finished onboarding" is no stage since the
-//                                  2026-10-20 rebuild (Fully Onboarded became
-//                                  Call Scheduled)
-//   brands_churned_90d             churn is dated by month (Billing tab) or by
-//                                  HubSpot deal, never by day; and whether an
-//                                  ended pilot is a churn is undecided
-//   clinicianai_conversations_30d  only ClinicianAI widget VIEWS are tracked
-//   invoices_on_time_pct           no on-time rule exists; Recurly only (no
-//                                  bill.com), and auto-collected invoices close
-//                                  minutes after their due time
-// Paused (Alex, 2026-12-04): approved and built, but not sent for now, and
-// their reads do not run. To send one again, move its line back into
-// INTRANET_METRICS, keeping the key exactly as it is (the intranet already
-// knows these keys; a renamed key would arrive as a new hidden metric).
-const INTRANET_METRICS_PAUSED = [
+  // Added 2026-12-15, so no team page says "Coming soon".
+  { key: 'clinicians_onboarded_mtd', unit: 'clinicians' },         // clinicians whose practice was approved this month (Clinicians in Network's rule)
+  { key: 'brands_churned_90d', unit: 'brands' },                   // brands whose HubSpot deal churned in the last 90 days, less any that came back
+  { key: 'clinicianai_conversations_30d', unit: 'conversations' }, // shopper chats with at least one question, last 30 complete days
+  { key: 'invoices_on_time_pct', unit: 'percent' },                // Recurly invoices due last full month: % paid by the due day
+  // Approved and built 2026-12-04, paused the same day, sent again from 2026-12-15.
   { key: 'brand_demos_goal_pct', unit: 'percent' },       // Regular Demos this month, % of the monthly goal
   { key: 'clinician_signups_goal_pct', unit: 'percent' }, // Clinician Sign Ups this month, % of the monthly goal
   { key: 'brands_signed_mtd', unit: 'brands' },           // Signed Brands this month (Growth Overview's count)
   { key: 'signed_per_demo_pct', unit: 'percent' },        // Signed ÷ Demos, last complete month (Growth Overview)
   { key: 'revenue_growth_pct', unit: 'percent' },         // invoiced revenue, last complete month vs the one before
 ];
+// To pause a metric, move its line here: it is not sent and its read does not
+// run. Keep the key exactly as it is (the intranet already knows it; a renamed
+// key would arrive as a new hidden metric). A paused key keeps its last number
+// on the intranet, which then goes out of date without saying so.
+const INTRANET_METRICS_PAUSED = [];
 // The monthly goals on the dashboard's goal bands (dashboard.html
 // GOAL_BRAND_REGULAR_DEMOS and GOAL_CLINICIAN_SIGNUPS). Change both places
 // together: tests/t_intranet.js fails when they differ.
@@ -14149,6 +14146,18 @@ function intranetPayload(r, asOf) {
     const pp = web.prevUsers > 0 && Number.isFinite(web.prevClicks) ? web.prevClicks / web.prevUsers * 100 : null;
     put('demo_click_rate_30d', intranetRound1(p), intranetRound1(p).toFixed(1) + '%', intranetDelta(p, pp), 'vs prior 30 days');
   }
+  const ob = r.onboarded;
+  if (ob && Number.isFinite(ob.mtd)) put('clinicians_onboarded_mtd', ob.mtd, intranetCount(ob.mtd), intranetDelta(ob.mtd, ob.mtdPrior), 'vs same days last month');
+  const ch = r.churned;
+  if (ch && Number.isFinite(ch.n)) put('brands_churned_90d', ch.n, intranetCount(ch.n), intranetDelta(ch.n, ch.prev), 'vs prior 90 days');
+  const cc = r.chats;
+  if (cc && Number.isFinite(cc.last30)) put('clinicianai_conversations_30d', cc.last30, intranetBig(cc.last30), intranetDelta(cc.last30, cc.prev30), 'vs prior 30 days');
+  const iv = r.invoices;   // no invoice due in the month: no rate to send
+  if (iv && iv.due > 0 && Number.isFinite(iv.onTime)) {
+    const p = iv.onTime / iv.due * 100;
+    const pp = iv.prevDue > 0 ? iv.prevOnTime / iv.prevDue * 100 : null;
+    put('invoices_on_time_pct', intranetRound1(p), intranetPct(p), intranetDelta(p, pp), 'vs prior month');
+  }
   const goal = (key, x, target) => {
     if (!x || !Number.isFinite(x.cur)) return;
     const p = x.cur / target * 100;
@@ -14221,7 +14230,7 @@ function intranetActiveHistory(hist, today, n) {
 // minutes because the push runs every 15. Until 2026-12-11 it was Active
 // Brands alone, read through the chat's BD Tracker summary.
 async function intranetActiveBrands(env, today) {
-  const s = await kvCachedFetch(env, 'intranet_active_v2_' + today, INTRANET_CACHE_SEC, async () => {
+  const s = await kvCachedFetch(env, 'intranet_active_v3_' + today, INTRANET_CACHE_SEC, async () => {
     const app = await fetchBdApp(env, { lite: true });
     if (!app || !app.brands || !app.brands.length) throw new Error('the BD Tracker brand book came back empty');
     const p = bdBrandPartners(app.brands, app.meta, true);
@@ -14241,9 +14250,9 @@ async function intranetActiveBrands(env, today) {
     try { kvOp(); await env.CONTENT_STORE.put(INTRANET_ACTIVE_HIST, JSON.stringify(h.hist)); }
     catch (e) { console.warn('intranet push: Brand Partners history not saved —', e && e.message); }
   }
-  // pilots, conv and ids ride along for pilot_brands_active,
-  // pilot_conversion_pct and the widget brand counts.
-  return { n: s.n, prev: h.prev, asOf: s.asOf, pilots: s.pilotsLive + s.pilotsWaiting, conv: s.conv || null, ids: s.ids || [] };
+  // pilots, conv, ids and cos ride along for pilot_brands_active,
+  // pilot_conversion_pct, the widget brand counts and the churned brands.
+  return { n: s.n, prev: h.prev, asOf: s.asOf, pilots: s.pilotsLive + s.pilotsWaiting, conv: s.conv || null, ids: s.ids || [], cos: s.cos || [] };
 }
 
 // Pilot conversion (pilot_conversion_pct, 2026-12-11): of the paid pilots that
@@ -14412,6 +14421,121 @@ async function intranetClinicians(env, today) {
   return d;
 }
 
+// Clinicians onboarded this month (clinicians_onboarded_mtd, 2026-12-15):
+// clinicians at practices APPROVED this month, by Clinicians in Network's rule
+// (credential approval stamps the extra form), so these are the clinicians that
+// count grew by. Dated by the approval, Eastern time. The copy is nightly, so
+// the 1st to yesterday, and the same days last month. The dates in this and the
+// next three queries are always fmt() / intranetDay() output.
+function intranetOnboardedSql(cf, ct, pf, pt) {
+  return `with o as (select iff(pp.created_at >= '2026-05-01', coalesce(pp.signed_clinician_count, 0), pp.providers_part_of_practice) as clinicians,
+    convert_timezone('UTC', 'America/New_York', greatest(u.created_at, pp.created_at, pp.extra_form_completed_at))::date as d
+    from staging.stg_provider_profiles pp join staging.stg_users u on u.role_type = 'Provider' and u.role_id = pp.provider_id
+    where pp.providers_part_of_practice <> 0 and pp.extra_form_completed_at is not null and u.status <> 'test')
+select count(*) as practices, coalesce(sum(iff(d >= '${cf}'::date and d <= '${ct}'::date, clinicians, 0)), 0) as mtd,
+  coalesce(sum(iff(d >= '${pf}'::date and d <= '${pt}'::date, clinicians, 0)), 0) as mtd_prior from o`;
+}
+async function intranetOnboarded(env, w, today) {
+  const d = await kvCachedFetch(env, 'intranet_onboarded_v1_' + today, INTRANET_CACHE_SEC, async () => {
+    const t0 = new Date().toISOString();
+    const x = (await mbQuery(env, intranetOnboardedSql(w.current.from, intranetDay(today, -1), w.prior.from, intranetDay(w.prior.to, -1))))[0] || {};
+    if (!(Number(x.PRACTICES) > 0)) throw new Error('no approved practices came back');
+    return { mtd: Number(x.MTD), mtdPrior: Number(x.MTD_PRIOR), asOf: t0 };
+  });
+  if (!d) throw new Error('the onboarded clinicians query failed');
+  return d;
+}
+
+// Brands lost (brands_churned_90d, 2026-12-15): brands whose HubSpot deal sits
+// in a churn stage with a Pause/Churn Date in the last 90 days, one per HubSpot
+// company, less any that is a Brand Partner again today (`cos`). HubSpot's date
+// and not the app's: the app stamps the day someone closed the brand's record,
+// often weeks later and many at once, so the BD Tracker's Churn tab, which
+// reads the app, shows more for the same days (2026-12-15: 85 there, 64 here;
+// all 16 it put on Dec 1 left earlier). A churned deal with no date is not
+// counted (44, none signed since June). Company ids only, no names.
+function intranetChurnedSql(a, b, today) {
+  return `select distinct coalesce(property_hs_primary_associated_company::number, -deal_id)::varchar as co,
+  iff(convert_timezone('UTC', property_pausechurn_date)::date > '${a}'::date, 1, 0) as cur
+from staging.stg_hubspot_deals
+where not coalesce(is_deleted, false) and deal_pipeline_stage_id in (${SIGN_BOOK_CHURN_STAGES.map(x => `'${x}'`).join(', ')})
+  and convert_timezone('UTC', property_pausechurn_date)::date > '${b}'::date
+  and convert_timezone('UTC', property_pausechurn_date)::date <= '${today}'::date`;
+}
+async function intranetChurned(env, cos, today) {
+  const d = await kvCachedFetch(env, 'intranet_churned_v1_' + today, INTRANET_CACHE_SEC, async () => {
+    const t0 = new Date().toISOString();
+    const rows = await mbQuery(env, intranetChurnedSql(intranetDay(today, -90), intranetDay(today, -180), today));
+    if (!rows.length) throw new Error('no churned deals came back');
+    const of = c => rows.filter(x => Number(x.CUR) === c).map(x => String(x.CO));
+    return { cur: of(1), prev: of(0), asOf: t0 };
+  });
+  if (!d || !Array.isArray(d.cur)) throw new Error('the churned deals query failed');
+  const back = new Set((cos || []).map(String));
+  if (!back.size) throw new Error('no Brand Partners to check against');
+  const lost = l => l.filter(c => !back.has(c)).length;
+  return { n: lost(d.cur), prev: lost(d.prev), asOf: d.asOf };
+}
+
+// ClinicianAI conversations (clinicianai_conversations_30d, 2026-12-15): the
+// app's chats in which the shopper asked at least one question, on a partner
+// brand's widget, over the last 30 complete days and the 30 before. Test mode
+// and FrontrowMD's own demo brand are out. Counts only: no message is read.
+function intranetChatsSql(y) {
+  return `with c as (select convert_timezone('UTC', 'America/New_York', c.created_at)::date as d
+  from staging.stg_chats c join staging.stg_widgets w on w.id = c.widget_id
+    left join staging.stg_products p on p.id = w.health_brand_product_id
+    left join staging.stg_bundles u on u.id = w.bundle_id
+    join staging.stg_brands b on b.id = coalesce(w.health_brand_id, p.health_brand_id, u.health_brand_id)
+  where not coalesce(c.test_mode, false) and b.is_partner and not coalesce(b.demo, false)
+    and c.created_at >= dateadd(day, -62, '${y}'::date)
+    and exists (select 1 from staging.stg_messages m where m.chat_id = c.id and m.role = 'user'))
+select sum(iff(d > dateadd(day, -30, '${y}'::date) and d <= '${y}'::date, 1, 0)) as last30,
+  sum(iff(d > dateadd(day, -60, '${y}'::date) and d <= dateadd(day, -30, '${y}'::date), 1, 0)) as prev30,
+  to_char(max(d), 'YYYY-MM-DD') as last_day from c`;
+}
+async function intranetChats(env) {
+  const y = fmt(yesterdayET());
+  const d = await kvCachedFetch(env, 'intranet_chats_v1_' + y, INTRANET_CACHE_SEC, async () => {
+    const t0 = new Date().toISOString();
+    const x = (await mbQuery(env, intranetChatsSql(y)))[0] || {};
+    const o = { last30: Number(x.LAST30), prev30: Number(x.PREV30), lastDay: String(x.LAST_DAY || ''), asOf: t0 };
+    if (!(o.last30 > 0)) throw new Error('no conversations came back');
+    return o;
+  });
+  if (!d) throw new Error('the conversations query failed');
+  // As for widget views: a copy that stops short is only as current as its last day.
+  if (d.lastDay && d.lastDay < y) return Object.assign({}, d, { asOf: new Date(toMsET(d.lastDay, true)).toISOString() });
+  return d;
+}
+
+// Invoices paid on time (invoices_on_time_pct, 2026-12-15): of the Recurly
+// invoices that came due in the last full month, the share paid on or before
+// the due DAY, Eastern time. By the day because Recurly charges a card minutes
+// after the due time. Still unpaid, failed and paid later all count as not on
+// time. Recurly only: bill.com invoices carry no due date in the warehouse (4
+// invoices in November 2026, against 812). Counts only, no amount is sent.
+function intranetInvoicesSql(lf, lt, pf, pt) {
+  return `with i as (select convert_timezone('UTC', 'America/New_York', due_at)::date as d,
+    iff(state = 'paid' and convert_timezone('UTC', 'America/New_York', closed_at)::date <= convert_timezone('UTC', 'America/New_York', due_at)::date, 1, 0) as ok
+  from staging.stg_recurly_invoices where type = 'charge' and total > 0)
+select sum(iff(d >= '${lf}'::date and d <= '${lt}'::date, 1, 0)) as due, sum(iff(d >= '${lf}'::date and d <= '${lt}'::date, ok, 0)) as on_time,
+  sum(iff(d >= '${pf}'::date and d <= '${pt}'::date, 1, 0)) as prev_due, sum(iff(d >= '${pf}'::date and d <= '${pt}'::date, ok, 0)) as prev_on_time from i`;
+}
+async function intranetInvoices(env, today) {
+  const lt = intranetDay(today.slice(0, 8) + '01', -1), lf = lt.slice(0, 8) + '01';
+  const pt = intranetDay(lf, -1), pf = pt.slice(0, 8) + '01';
+  const d = await kvCachedFetch(env, 'intranet_invoices_v1_' + today, INTRANET_CACHE_SEC, async () => {
+    const t0 = new Date().toISOString();
+    const x = (await mbQuery(env, intranetInvoicesSql(lf, lt, pf, pt)))[0] || {};
+    const o = { due: Number(x.DUE), onTime: Number(x.ON_TIME), prevDue: Number(x.PREV_DUE), prevOnTime: Number(x.PREV_ON_TIME), asOf: t0 };
+    if (!(o.due > 0)) throw new Error('no invoices came back');
+    return o;
+  });
+  if (!d) throw new Error('the invoices query failed');
+  return d;
+}
+
 // Regular Demos (regularTotal, the Key Metrics headline) and Demos Booked
 // (total: contacts created with a demo set, webinars left out, the "Demos
 // Booked" card) this month and over the same days last month, from one
@@ -14540,7 +14664,7 @@ async function intranetGather(env) {
   // Only the reads a metric being sent needs (paused metrics cost nothing).
   const on = (...keys) => keys.some(k => INTRANET_METRICS.some(m => m.key === k));
   const r = {};
-  if (on('active_brands', 'pilot_brands_active', 'pilot_conversion_pct', 'widget_brands_live', 'clinicianai_brands')) r.active = await read('Brand Partners', () => intranetActiveBrands(env, today));
+  if (on('active_brands', 'pilot_brands_active', 'pilot_conversion_pct', 'widget_brands_live', 'clinicianai_brands', 'brands_churned_90d')) r.active = await read('Brand Partners', () => intranetActiveBrands(env, today));
   if (on('clinicians_in_network')) r.clinicians = await read('Clinicians in Network', () => intranetClinicians(env, today));
   if (on('widget_views_total', 'widget_views_30d')) r.widgets = await read('widget views', () => intranetWidgetViews(env));
   if (on('brand_demos_goal_pct', 'demos_booked_mtd')) r.demos = await read('brand demos', () => intranetRegularDemos(env, w));
@@ -14548,6 +14672,10 @@ async function intranetGather(env) {
   if (on('reviews_submitted_mtd', 'reviews_total', 'products_reviewed_total')) r.reviews = await read('clinician reviews', () => intranetReviews(env, w, today));
   // Counted among today's Brand Partners, so it needs that read.
   if (on('widget_brands_live', 'clinicianai_brands')) r.widgetBrands = r.active ? await read('live widget brands', () => intranetWidgetBrands(env, r.active.ids)) : null;
+  if (on('brands_churned_90d')) r.churned = r.active ? await read('churned brands', () => intranetChurned(env, r.active.cos, today)) : null;
+  if (on('clinicians_onboarded_mtd')) r.onboarded = await read('onboarded clinicians', () => intranetOnboarded(env, w, today));
+  if (on('clinicianai_conversations_30d')) r.chats = await read('ClinicianAI conversations', () => intranetChats(env));
+  if (on('invoices_on_time_pct')) r.invoices = await read('invoices paid on time', () => intranetInvoices(env, today));
   if (on('website_visitors_30d', 'demo_click_rate_30d')) r.web = await read('website visitors', () => intranetWebsite(env));
   if (on('brands_signed_mtd', 'signed_per_demo_pct')) {
     const book = await read('the sign book', async () => {

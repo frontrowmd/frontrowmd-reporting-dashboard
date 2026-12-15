@@ -11,7 +11,7 @@ const logs=[];
 const say=k=>(...a)=>logs.push(k+' '+a.join(' '));
 const W={console:{log:say('log'),warn:say('warn'),error:say('error')},TextEncoder,TextDecoder,TransformStream,ReadableStream,Response,setTimeout,URL};
 vm.createContext(W);
-vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_METRICS_PAUSED,INTRANET_CLINICIANS_SQL,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,bdBrandKind,bdBrandPartners,intranetActiveBrands,INTRANET_ACTIVE_HIST,intranetPilotConversion,intranetWidgetBrands,intranetWidgetBrandsSql,intranetReviews,intranetReviewsSql,intranetWebsite,_baSummaryRc,_baSummary,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql,intranetRevenue,BD_WF_LAST,INTRANET_BILLING_TRY,INTRANET_BILLING_RETRY_SEC,INTRANET_BILLING_REBUILD_SEC});',W);
+vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_METRICS_PAUSED,INTRANET_CLINICIANS_SQL,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,bdBrandKind,bdBrandPartners,intranetActiveBrands,INTRANET_ACTIVE_HIST,intranetPilotConversion,intranetWidgetBrands,intranetWidgetBrandsSql,intranetReviews,intranetReviewsSql,intranetWebsite,intranetOnboarded,intranetChurned,intranetChats,intranetInvoices,_baSummaryRc,_baSummary,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql,intranetRevenue,BD_WF_LAST,INTRANET_BILLING_TRY,INTRANET_BILLING_RETRY_SEC,INTRANET_BILLING_REBUILD_SEC});',W);
 
 // ── The intranet's rules, from its contract ─────────────────────────────────
 const KEY=/^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -35,20 +35,19 @@ function contract(body){
 
 // ── 1. The keys, in order. Keys are permanent on the intranet: renaming one
 // here makes a NEW hidden metric there, so these lists are literal. Alex
-// approved eight; five are paused (2026-12-04), not sent and not read.
+// approved eight; five were paused from 2026-12-04 to 2026-12-15.
 // clinicians_in_network added second (Alex, 2026-12-04). The eleven team
 // metrics (2026-12-11) are the intranet's own keys, from its "Team metrics"
 // table, spelled exactly as there.
 const SENT=['active_brands','clinicians_in_network','widget_views_total','widget_views_30d',
   'demos_booked_mtd','pilot_brands_active','pilot_conversion_pct','clinician_signups_mtd','reviews_submitted_mtd','reviews_total',
-  'products_reviewed_total','widget_brands_live','clinicianai_brands','website_visitors_30d','demo_click_rate_30d'];
-// The intranet's team metrics NOT sent: no Dashboard read or definition gives
-// them yet (the worker's comment under INTRANET_METRICS says why).
-const NOT_BUILT=['clinicians_onboarded_mtd','brands_churned_90d','clinicianai_conversations_30d','invoices_on_time_pct'];
-const PAUSED=['brand_demos_goal_pct','clinician_signups_goal_pct','brands_signed_mtd','signed_per_demo_pct','revenue_growth_pct'];
+  'products_reviewed_total','widget_brands_live','clinicianai_brands','website_visitors_30d','demo_click_rate_30d',
+  'clinicians_onboarded_mtd','brands_churned_90d','clinicianai_conversations_30d','invoices_on_time_pct',
+  'brand_demos_goal_pct','clinician_signups_goal_pct','brands_signed_mtd','signed_per_demo_pct','revenue_growth_pct'];
+const PAUSED=[];
 const APPROVED=SENT.concat(PAUSED);
 ck('the keys sent, in order',W.INTRANET_METRICS.map(m=>m.key),SENT);
-ck('the paused keys, kept exactly as approved',W.INTRANET_METRICS_PAUSED.map(m=>m.key),PAUSED);
+ck('nothing is paused',W.INTRANET_METRICS_PAUSED.map(m=>m.key),PAUSED);
 ck('every key fits the intranet\u2019s key rule',APPROVED.every(k=>KEY.test(k)&&k.length<=64),true);
 // The intranet's own contract, read from its repo beside this one (skipped,
 // and said so, where that repo is not checked out).
@@ -56,11 +55,10 @@ const DOC=process.env.INTRANET_DOC||'../../Claude Apps/frontrow-intranet/docs/MA
 if(fs.existsSync(DOC)){
   const t=fs.readFileSync(DOC,'utf8');const tm=t.slice(t.indexOf('## Team metrics'));
   const keys=[...tm.matchAll(/^\| `([a-z0-9_.-]+)` \|/gm)].map(m=>m[1]);
-  ck('every team metric the intranet suggests is sent, paused, or listed as not built',
-    keys.length>20?keys.filter(k=>!APPROVED.includes(k)&&!NOT_BUILT.includes(k)):['the Team metrics table was not found'],[]);
+  ck('every team metric the intranet suggests is sent: no team page says "Coming soon"',
+    keys.length>20?keys.filter(k=>!SENT.includes(k)):['the Team metrics table was not found'],[]);
 }else console.log('SKIP the intranet\u2019s Team metrics table: '+DOC+' is not here');
-ck('  and the not-built ones are named in the worker\u2019s comment',NOT_BUILT.every(k=>src.includes('//   '+k)),true);
-ck('at most 50 metrics even with every paused one switched back on',APPROVED.length<=50,true);
+ck('at most 50 metrics',APPROVED.length<=50,true);
 ck('every unit fits in 20 characters',W.INTRANET_METRICS.concat(W.INTRANET_METRICS_PAUSED).every(m=>typeof m.unit==='string'&&m.unit.length<=20),true);
 
 // ── 2. A full read ──────────────────────────────────────────────────────────
@@ -73,6 +71,10 @@ const FULL={
   reviews:{total:12480,total30:11200,mtd:310,mtdPrior:400,products:2105,products30:2000,asOf:'2026-12-04T15:03:00.000Z'},
   widgetBrands:{live:640,cai:118,asOf:'2026-12-04T15:04:00.000Z'},
   web:{users:48210,clicks:868,prevUsers:51000,prevClicks:765,asOf:'2026-12-04T15:05:00.000Z'},
+  onboarded:{mtd:98,mtdPrior:123,asOf:'2026-12-04T15:05:10.000Z'},
+  churned:{n:64,prev:57,asOf:'2026-12-04T15:05:20.000Z'},
+  chats:{last30:24447,prev30:18724,asOf:'2026-12-04T15:05:30.000Z'},
+  invoices:{due:812,onTime:610,prevDue:754,prevOnTime:548,asOf:'2026-12-04T15:05:40.000Z'},
   signed:{cur:9,prior:12,asOf:'2026-12-04T14:50:00.000Z'},
   rate:{signed:53,demos:140,prevSigned:50,prevDemos:150,asOf:'2026-12-04T14:50:00.000Z'},
   revenue:{inv:106100,prevInv:100000},
@@ -80,11 +82,7 @@ const FULL={
 const LIVE=W.intranetPayload(FULL,'2026-12-04T14:40:00.000Z');
 ck('the live payload carries only the keys being sent',LIVE.metrics.map(m=>m.key),SENT);
 ck('  and breaks none of the intranet\u2019s rules',contract(LIVE),[]);
-// The paused metrics, switched back on: they still format as approved, so
-// sending one again is a one-line move. Switched off again after section 3.
-W.INTRANET_METRICS.push(...W.INTRANET_METRICS_PAUSED);
-const P=W.intranetPayload(FULL,'2026-12-04T14:40:00.000Z');
-ck('with the paused metrics switched on, all of them in order',P.metrics.map(m=>m.key),APPROVED);
+const P=LIVE;
 const by=k=>P.metrics.find(m=>m.key===k);
 ck('a full payload breaks none of the intranet\u2019s rules',contract(P),[]);
 ck('  and the worker\u2019s own check agrees',W.intranetProblems(P),[]);
@@ -112,10 +110,16 @@ ck('Brand Partners with a widget live: no delta',by('widget_brands_live'),{key:'
 ck('Brand Partners with ClinicianAI live',by('clinicianai_brands'),{key:'clinicianai_brands',value_display:'118',value_numeric:118,delta_pct:null,delta_label:null,unit:'brands'});
 ck('website visitors, last 30 days',by('website_visitors_30d'),{key:'website_visitors_30d',value_display:'48.2K',value_numeric:48210,delta_pct:-5.5,delta_label:'vs prior 30 days',unit:'visitors'});
 ck('demo click rate, 1 decimal like the funnel (868 / 48,210 = 1.8%)',by('demo_click_rate_30d'),{key:'demo_click_rate_30d',value_display:'1.8%',value_numeric:1.8,delta_pct:20,delta_label:'vs prior 30 days',unit:'percent'});
+ck('clinicians onboarded this month',by('clinicians_onboarded_mtd'),{key:'clinicians_onboarded_mtd',value_display:'98',value_numeric:98,delta_pct:-20.3,delta_label:'vs same days last month',unit:'clinicians'});
+ck('brands lost, last 90 days',by('brands_churned_90d'),{key:'brands_churned_90d',value_display:'64',value_numeric:64,delta_pct:12.3,delta_label:'vs prior 90 days',unit:'brands'});
+ck('ClinicianAI conversations, last 30 days',by('clinicianai_conversations_30d'),{key:'clinicianai_conversations_30d',value_display:'24.4K',value_numeric:24447,delta_pct:30.6,delta_label:'vs prior 30 days',unit:'conversations'});
+ck('invoices paid on time: 610 of 812 = 75%, vs 548 of 754 the month before',by('invoices_on_time_pct'),{key:'invoices_on_time_pct',value_display:'75%',value_numeric:75.1,delta_pct:3.4,delta_label:'vs prior month',unit:'percent'});
+ck('  no invoice due in the month is "\u2014", not 0%',W.intranetPayload({invoices:{due:0,onTime:0,prevDue:5,prevOnTime:5}},Date.now()).metrics.find(m=>m.key==='invoices_on_time_pct').value_display,'\u2014');
+ck('  no brand lost is a real 0',W.intranetPayload({churned:{n:0,prev:0}},Date.now()).metrics.find(m=>m.key==='brands_churned_90d').value_display,'0');
 ck('no ended pilot: the conversion rate is "\u2014", not 0%',W.intranetPayload({active:{n:5,pilots:2,conv:{ended:0,converted:0,prevEnded:0,prevConverted:0}}},Date.now()).metrics.find(m=>m.key==='pilot_conversion_pct').value_display,'\u2014');
 ck('  and with no earlier ended pilot, no delta',W.intranetPayload({active:{n:5,conv:{ended:2,converted:1,prevEnded:0,prevConverted:0}}},Date.now()).metrics.find(m=>m.key==='pilot_conversion_pct').delta_pct,null);
 ck('zero visitors is a failed read: both website keys are "\u2014"',W.intranetPayload({web:{users:0,clicks:0}},Date.now()).metrics.filter(m=>/^(website|demo_click)/.test(m.key)).map(m=>m.value_display),['\u2014','\u2014']);
-ck('the Brand Partners ids never reach the body',/"ids"/.test(JSON.stringify(P)),false);
+ck('the Brand Partners ids never reach the body',/"ids"|"cos"/.test(JSON.stringify(W.intranetPayload(Object.assign({},FULL,{active:Object.assign({},FULL.active,{cos:['100']})}),Date.now()))),false);
 ck('no dollar figure anywhere in the body',/\$/.test(JSON.stringify(P)),false);
 
 // ── 3. Nothing read: every metric still goes, as "—" ────────────────────────
@@ -125,8 +129,6 @@ ck('  each as "—" with no numbers',E.metrics.every(m=>m.value_display==='\u201
 ck('  and is still a valid push',contract(E),[]);
 ck('Signed ÷ Demos with no demos is "—", not Infinity',W.intranetPayload({rate:{signed:3,demos:0}},Date.now()).metrics.find(m=>m.key==='signed_per_demo_pct').value_display,'\u2014');
 ck('revenue growth with no prior month is "—"',W.intranetPayload({revenue:{inv:5,prevInv:0}},Date.now()).metrics.find(m=>m.key==='revenue_growth_pct').value_display,'\u2014');
-W.INTRANET_METRICS.length=SENT.length;
-ck('(paused metrics switched off again)',W.INTRANET_METRICS.map(m=>m.key),SENT);
 
 // ── 4. Formatting ───────────────────────────────────────────────────────────
 ck('counts get thousands separators',[W.intranetCount(1742),W.intranetCount(0),W.intranetCount(1234567)],['1,742','0','1,234,567']);
@@ -244,7 +246,7 @@ calls=[];logs.length=0;
 W.intranetGather=async()=>({widgets:FULL.widgets});
 await W.intranetPush(ENV);
 const part=calls.length?JSON.parse(calls[0].init.body):null;
-ck('a partial read still sends every key, the unread ones as "—"',part&&part.metrics.map(m=>m.value_display),['\u2014','\u2014','878.8M','199.0M'].concat(Array(11).fill('\u2014')));
+ck('a partial read still sends every key, the unread ones as "—"',part&&part.metrics.map(m=>m.value_display),['\u2014','\u2014','878.8M','199.0M'].concat(Array(SENT.length-4).fill('\u2014')));
 
 // ── 11. Revenue growth: the Billing tab rebuild ─────────────────────────────
 // A failed rebuild is tried again after INTRANET_BILLING_RETRY_SEC, not on every
@@ -353,6 +355,8 @@ ck('  and n = active + pilots − overlap',BP.n,BP.active+BP.pilotsLive+BP.pilot
 const BN=W.bdBrandPartners(BOOK,NORC);
 ck('without Recurly the app’s active state counts (discarded and test brands out)',BN,{n:9,active:5,pilotsLive:2,pilotsWaiting:2,overlap:0,recurly:false});
 ck('  its active part is exactly the app’s Active Brands card (_baSummary)',BN.active,W._baSummary(BOOK).total);
+const BC=W.bdBrandPartners([{id:1,name:'A',hubspotCompanyId:55,recurly:rcB('invoice',5)},{id:2,name:'B',recurly:rcB('trial')},{id:3,name:'C',hubspotCompanyId:77,recurly:rcB('expired')}],RC,true);
+ck('with ids: the partners\u2019 app ids and the HubSpot companies they have, an ended brand\u2019s left out',[BC.ids,BC.cos],[['1','2'],['55']]);
 ck('no meta at all is read as Recurly not read',W.bdBrandPartners(BOOK).recurly,false);
 ck('an empty book counts nothing',W.bdBrandPartners([],RC).n,0);
 
@@ -366,6 +370,7 @@ ck('an empty book counts nothing',W.bdBrandPartners([],RC).n,0);
   const r1=await W.intranetActiveBrands({CONTENT_STORE:kv},'2026-12-11');
   ck('the read sends Brand Partners, dated by the brand book',[r1.n,r1.prev,r1.asOf],[8,null,'2026-12-11T17:00:00.000Z']);
   ck('  with the pilot count (live + waiting) and the partners\u2019 app ids (no names)',[r1.pilots,r1.ids],[4,['1','2','3','5','6','7','8','9']]);
+  ck('  and their HubSpot company ids, where they have one',r1.cos,[]);
   ck('  and the pilot conversion counts',r1.conv,{ended:0,converted:0,prevEnded:0,prevConverted:0});
   ck('  from the lite brand book, once',reads,1);
   ck('  logging its parts',logs.some(l=>l.includes('Brand Partners 8 = 5 active + 2 live pilots + 2 waiting to start - 1 counted in both')),true);
@@ -436,10 +441,56 @@ ck('an empty book counts nothing',W.bdBrandPartners([],RC).n,0);
   ck('  Windsor’s empty answer (its way of failing) is a failed read, not 0 visitors',ge,'the GA4 read failed');
   let ne='';try{await W.intranetWebsite({});}catch(e){ne=e.message;}
   ck('  no Windsor key is said plainly',ne,'Windsor is not configured');
-  W.fetchGA4=realGa;W.yesterdayET=realY;
+  W.fetchGA4=realGa;
+
+  // Clinicians onboarded, brands lost, ClinicianAI conversations, invoices on
+  // time (2026-12-15).
+  const fails=async f=>{try{await f();return '';}catch(e){return e.message;}};
+  const one=row=>async(env,sql)=>{sqls.push(sql);return row;};
+  const E=()=>({CONTENT_STORE:kvStore()});
+  sqls=[];W.mbQuery=one([{PRACTICES:1800,MTD:98,MTD_PRIOR:123}]);
+  const obx=await W.intranetOnboarded(E(),wm,'2026-12-11');
+  ck('onboarded clinicians: this month and the same days last month',[obx.mtd,obx.mtdPrior],[98,123]);
+  ck('  dated by the approval, Eastern, to yesterday',/greatest\(u\.created_at, pp\.created_at, pp\.extra_form_completed_at\)\)::date as d/.test(sqls[0])&&/d >= '2026-12-01'::date and d <= '2026-12-10'::date/.test(sqls[0])&&/d >= '2026-11-01'::date and d <= '2026-11-10'::date/.test(sqls[0]),true);
+  const size=q=>(/iff\(pp\.created_at >= '2026-05-01'.*?providers_part_of_practice\)/.exec(q)||[''])[0];
+  ck('  a practice counts as many clinicians as it does in Clinicians in Network',!!size(sqls[0])&&size(sqls[0])===size(W.INTRANET_CLINICIANS_SQL),true);
+  W.mbQuery=one([{PRACTICES:0,MTD:0,MTD_PRIOR:0}]);
+  ck('  nothing back is a failed read, not 0',await fails(()=>W.intranetOnboarded(E(),wm,'2026-12-11')),'the onboarded clinicians query failed');
+  W.mbQuery=one([{PRACTICES:1800,MTD:0,MTD_PRIOR:4}]);
+  ck('  but no approval yet this month is a real 0',(await W.intranetOnboarded(E(),wm,'2026-12-01')).mtd,0);
+
+  sqls=[];W.mbQuery=one([{CO:'100',CUR:1},{CO:'200',CUR:1},{CO:'300',CUR:1},{CO:'400',CUR:0},{CO:'100',CUR:0}]);
+  const chx=await W.intranetChurned(E(),['300','999'],'2026-12-15');
+  ck('brands lost: one per company, less any that is a Brand Partner again',[chx.n,chx.prev],[2,2]);
+  ck('  churn-stage deals by HubSpot\u2019s Pause/Churn Date, 90 days and the 90 before',/deal_pipeline_stage_id in \('3453925110', '3517067985'\)/.test(sqls[0])&&/pausechurn_date\)::date > '2026-09-16'::date, 1, 0\) as cur/.test(sqls[0])&&/::date > '2026-06-18'::date/.test(sqls[0])&&/::date <= '2026-12-15'::date/.test(sqls[0]),true);
+  ck('  ids only: no deal or company name is read',/name/i.test(sqls[0]),false);
+  ck('  without the Brand Partners to check against it is an error, not a higher count',await fails(()=>W.intranetChurned(E(),[],'2026-12-15')),'no Brand Partners to check against');
+  W.mbQuery=one([]);
+  ck('  nothing back is a failed read, not 0',await fails(()=>W.intranetChurned(E(),['1'],'2026-12-15')),'the churned deals query failed');
+
+  sqls=[];W.mbQuery=one([{LAST30:24447,PREV30:18724,LAST_DAY:'2026-12-11'}]);
+  const ccx=await W.intranetChats(E());
+  ck('ClinicianAI conversations: last 30 complete days and the 30 before',[ccx.last30,ccx.prev30],[24447,18724]);
+  ck('  at least one shopper question; test mode and the demo brand out',/m\.role = 'user'/.test(sqls[0])&&/not coalesce\(c\.test_mode, false\)/.test(sqls[0])&&/b\.is_partner and not coalesce\(b\.demo, false\)/.test(sqls[0]),true);
+  ck('  no message text is read',/content|summary|\.name/i.test(sqls[0]),false);
+  W.mbQuery=one([{LAST30:24000,PREV30:18000,LAST_DAY:'2026-12-08'}]);
+  ck('  a copy that stops short is dated by its last day',(await W.intranetChats(E())).asOf,'2026-12-09T04:59:59.999Z');
+  W.mbQuery=one([{LAST30:null,PREV30:null}]);
+  ck('  nothing back is a failed read, not 0',await fails(()=>W.intranetChats(E())),'the conversations query failed');
+
+  sqls=[];W.mbQuery=one([{DUE:812,ON_TIME:610,PREV_DUE:754,PREV_ON_TIME:548}]);
+  const ivx=await W.intranetInvoices(E(),'2026-12-15');
+  ck('invoices: due and paid on time, last full month and the one before',[ivx.due,ivx.onTime,ivx.prevDue,ivx.prevOnTime],[812,610,754,548]);
+  ck('  by the Eastern DAY, whole months',/closed_at\)::date <= convert_timezone\('UTC', 'America\/New_York', due_at\)::date/.test(sqls[0])&&/d >= '2026-11-01'::date and d <= '2026-11-30'::date/.test(sqls[0])&&/d >= '2026-10-01'::date and d <= '2026-10-31'::date/.test(sqls[0]),true);
+  sqls=[];await W.intranetInvoices(E(),'2027-01-01');
+  ck('  across a year end',/d >= '2026-12-01'::date and d <= '2026-12-31'::date/.test(sqls[0])&&/d >= '2026-11-01'::date and d <= '2026-11-30'::date/.test(sqls[0]),true);
+  ck('  no amount comes back',/sum\((total|paid|balance|subtotal)/.test(sqls[0]),false);
+  W.mbQuery=one([{DUE:0}]);
+  ck('  nothing back is a failed read, not 0%',await fails(()=>W.intranetInvoices(E(),'2026-12-15')),'the invoices query failed');
+  W.mbQuery=realMb;W.yesterdayET=realY;
 }
 
-// ── 12. Paused metrics cost nothing: their reads do not run ────────────────
+// ── 12. Which reads run; a paused metric's does not ────────────────────────
 const ran=[];
 W.intranetActiveBrands=async()=>{ran.push('active');return null;};
 W.intranetClinicians=async()=>{ran.push('clinicians');return null;};
@@ -453,15 +504,21 @@ W.intranetRevenue=async()=>{ran.push('revenue');return null;};
 W.intranetReviews=async()=>{ran.push('reviews');return null;};
 W.intranetWidgetBrands=async()=>{ran.push('widgetBrands');return null;};
 W.intranetWebsite=async()=>{ran.push('web');return null;};
+W.intranetOnboarded=async()=>{ran.push('onboarded');return null;};
+W.intranetChurned=async(env,cos)=>{ran.push('churned:'+cos);return null;};
+W.intranetChats=async()=>{ran.push('chats');return null;};
+W.intranetInvoices=async()=>{ran.push('invoices');return null;};
 await realGather({});
-ck('only the reads the sent metrics need run (no sign book or Billing)',ran,['active','clinicians','widgets','demos','signups','reviews','web']);
-W.intranetActiveBrands=async()=>{ran.push('active');return {n:1,ids:['1'],asOf:'x'};};ran.length=0;
+ck('every read runs, but nothing that counts against the Brand Partners when they did not come back',ran,['active','clinicians','widgets','demos','signups','reviews','onboarded','chats','invoices','web','book','signed','rate','revenue']);
+W.intranetActiveBrands=async()=>{ran.push('active');return {n:1,ids:['1'],cos:['100'],asOf:'x'};};ran.length=0;
 await realGather({});
-ck('  the live widget brands are read only once the Brand Partners came back',ran,['active','clinicians','widgets','demos','signups','reviews','widgetBrands','web']);
-W.INTRANET_METRICS.push(...W.INTRANET_METRICS_PAUSED);ran.length=0;
+ck('  the live widget brands and the brands lost are read once they did',ran,['active','clinicians','widgets','demos','signups','reviews','widgetBrands','churned:100','onboarded','chats','invoices','web','book','signed','rate','revenue']);
+const ALL=W.INTRANET_METRICS.slice(),OFF=['brands_signed_mtd','signed_per_demo_pct','revenue_growth_pct','invoices_on_time_pct'];
+W.INTRANET_METRICS.length=0;W.INTRANET_METRICS.push(...ALL.filter(m=>!OFF.includes(m.key)));ran.length=0;
 await realGather({});
-ck('switching the paused ones back on runs their reads again',ran,['active','clinicians','widgets','demos','signups','reviews','widgetBrands','web','book','signed','rate','revenue']);
-W.INTRANET_METRICS.length=SENT.length;
+ck('a paused metric costs nothing: its read does not run',ran,['active','clinicians','widgets','demos','signups','reviews','widgetBrands','churned:100','onboarded','chats','web']);
+ck('  and it is not in the payload',W.intranetPayload(FULL,Date.now()).metrics.some(m=>OFF.includes(m.key)),false);
+W.INTRANET_METRICS.length=0;W.INTRANET_METRICS.push(...ALL);
 
 console.log(pass+' passed, '+fail+' failed');
 if(fail)process.exit(1);
