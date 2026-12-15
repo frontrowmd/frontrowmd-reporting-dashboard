@@ -4701,12 +4701,13 @@ function bdBrandKind(b, rcOk) {
 // The intranet's Brand Partners (Alex, 2026-12-11: "include active Pilot
 // Brands too (live + waiting to start)"): section 01's Active Brands + Pilot
 // Brands, each brand ONCE. `active` alone is exactly the Active Brands card.
-// withIds adds `ids` and `cos`: the counted brands' app ids and HubSpot company
-// ids (no names).
+// withIds adds `ids` and `names` (the counted brands' app ids and names, in
+// step) and `cos` (the HubSpot company ids they have). Names go only into the
+// intranet's brand list, never into a metric.
 function bdBrandPartners(brands, meta, withIds) {
   const rcOk = !!(meta && meta.recurly && meta.recurly.ok);
   const s = { n: 0, active: 0, pilotsLive: 0, pilotsWaiting: 0, overlap: 0, recurly: rcOk };
-  if (withIds) { s.ids = []; s.cos = []; }
+  if (withIds) { s.ids = []; s.names = []; s.cos = []; }
   for (const b of brands || []) {
     const k = bdBrandKind(b, rcOk);
     if (k.a) s.active++;
@@ -4715,7 +4716,7 @@ function bdBrandPartners(brands, meta, withIds) {
     if (k.a && k.p) s.overlap++;
     if (k.a || k.p) {
       s.n++;
-      if (withIds) { s.ids.push(String(b.id)); if (b.hubspotCompanyId) s.cos.push(String(b.hubspotCompanyId)); }
+      if (withIds) { s.ids.push(String(b.id)); s.names.push(String(b.name || '').slice(0, 200)); if (b.hubspotCompanyId) s.cos.push(String(b.hubspotCompanyId)); }
     }
   }
   return s;
@@ -14015,7 +14016,8 @@ async function slackSweep(env) {
 //     a last good copy ages the whole snapshot honestly. The one exception is
 //     the Billing tab's copy (revenue growth): it covers complete months only
 //     and is rebuilt once a day, so its age is not counted.
-//   * Company-level numbers only: no brand names and no dollar amounts.
+//   * Company-level numbers only: no brand names and no dollar amounts. (The
+//     brand list is its own push: intranetPushBrands.)
 //   * Deltas are the relative change in percent (1 decimal), null when there is
 //     nothing to compare against. delta_label is null whenever delta_pct is.
 //
@@ -14238,7 +14240,7 @@ function intranetActiveHistory(hist, today, n) {
 // minutes because the push runs every 15. Until 2026-12-11 it was Active
 // Brands alone, read through the chat's BD Tracker summary.
 async function intranetActiveBrands(env, today) {
-  const s = await kvCachedFetch(env, 'intranet_active_v3_' + today, INTRANET_CACHE_SEC, async () => {
+  const s = await kvCachedFetch(env, 'intranet_active_v4_' + today, INTRANET_CACHE_SEC, async () => {
     const app = await fetchBdApp(env, { lite: true });
     if (!app || !app.brands || !app.brands.length) throw new Error('the BD Tracker brand book came back empty');
     const p = bdBrandPartners(app.brands, app.meta, true);
@@ -14259,8 +14261,9 @@ async function intranetActiveBrands(env, today) {
     catch (e) { console.warn('intranet push: Brand Partners history not saved —', e && e.message); }
   }
   // pilots, conv, ids and cos ride along for pilot_brands_active,
-  // pilot_conversion_pct, the widget brand counts and the churned brands.
-  return { n: s.n, prev: h.prev, asOf: s.asOf, pilots: s.pilotsLive + s.pilotsWaiting, conv: s.conv || null, ids: s.ids || [], cos: s.cos || [] };
+  // pilot_conversion_pct, the widget brand counts and the churned brands;
+  // ids, names and recurly for the brand list (intranetPushBrands).
+  return { names: s.names || [], recurly: !!s.recurly, n: s.n, prev: h.prev, asOf: s.asOf, pilots: s.pilotsLive + s.pilotsWaiting, conv: s.conv || null, ids: s.ids || [], cos: s.cos || [] };
 }
 
 // Pilot conversion (pilot_conversion_pct, 2026-12-11): of the paid pilots that
@@ -14698,18 +14701,20 @@ async function intranetGather(env) {
   return r;
 }
 
-// Sends the payload. Never retried in a loop: the next run, 15 minutes later,
-// sends fresh numbers anyway. Every outcome is logged for Workers Logs.
-async function intranetPost(env, body) {
+// One POST to the intranet, for the metrics and the brand list. Never retried in
+// a loop: the next run sends fresh data anyway. Returns { status, j, text }, or
+// null when nothing was sent or nothing answered; every outcome is logged for
+// Workers Logs, under `tag`.
+async function intranetSend(env, path, body, tag) {
   const base = String(env.INTRANET_URL || '').trim().replace(/\/+$/, '');
   if (!base || !env.INTRANET_CLIENT_ID || !env.INTRANET_CLIENT_SECRET) {
-    console.error('intranet push: NOT sent — INTRANET_URL, INTRANET_CLIENT_ID and the INTRANET_CLIENT_SECRET secret must all be set');
-    return { ok: false };
+    console.error(tag + ': NOT sent — INTRANET_URL, INTRANET_CLIENT_ID and the INTRANET_CLIENT_SECRET secret must all be set');
+    return null;
   }
   let res;
   try {
     SUBREQ.n++;
-    res = await fetch(base + '/api/ingest/metrics', {
+    res = await fetch(base + path, {
       method: 'POST',
       headers: { 'CF-Access-Client-Id': env.INTRANET_CLIENT_ID, 'CF-Access-Client-Secret': env.INTRANET_CLIENT_SECRET,
         'Content-Type': 'application/json', 'User-Agent': INTRANET_USER_AGENT },
@@ -14717,29 +14722,37 @@ async function intranetPost(env, body) {
       redirect: 'manual',   // a redirect is Access sending us to its sign-in page: the token was not accepted
     });
   } catch (e) {
-    console.error('intranet push: no answer from ' + base + ' — ' + String((e && e.message) || e).slice(0, 200));
-    return { ok: false };
+    console.error(tag + ': no answer from ' + base + ' — ' + String((e && e.message) || e).slice(0, 200));
+    return null;
   }
   const text = await res.text().catch(() => '');
   let j = null;
   try { j = JSON.parse(text); } catch (_) { j = null; }
-  if (res.status === 200) {
-    const nk = (j && Array.isArray(j.new_keys)) ? j.new_keys : [];
-    console.log('intranet push: saved ' + (j && j.saved) + ' metric(s), generated_at ' + body.generated_at
-      + (nk.length ? '; new keys waiting under Hidden in Admin → Homepage metrics: ' + nk.join(', ') : ''));
-    return { ok: true, status: 200, saved: j && j.saved, newKeys: nk };
-  }
-  if (res.status === 401 || res.status === 403 || (res.status >= 300 && res.status < 400)) {
-    console.error('intranet push: Access did not accept the service token (' + res.status + '). Check INTRANET_CLIENT_ID and the '
+  return { status: res.status, j, text };
+}
+// Logs why the intranet did not save what was sent.
+function intranetRefused(a, tag) {
+  if (a.status === 401 || a.status === 403 || (a.status >= 300 && a.status < 400)) {
+    console.error(tag + ': Access did not accept the service token (' + a.status + '). Check INTRANET_CLIENT_ID and the '
       + 'INTRANET_CLIENT_SECRET secret, that the token is not revoked, and the Service Auth policy on the intranet’s Access application.');
-  } else if (res.status === 400) {
-    console.error('intranet push: the intranet saved NOTHING — ' + ((j && j.error) || '') + ' ' + JSON.stringify((j && j.problems) || []).slice(0, 1500));
+  } else if (a.status === 400) {
+    console.error(tag + ': the intranet saved NOTHING — ' + ((a.j && a.j.error) || '') + ' ' + JSON.stringify((a.j && a.j.problems) || []).slice(0, 1500));
   } else {
-    console.error('intranet push: the intranet answered ' + res.status + ': ' + text.slice(0, 300).replace(/\s+/g, ' '));
+    console.error(tag + ': the intranet answered ' + a.status + ': ' + a.text.slice(0, 300).replace(/\s+/g, ' '));
   }
-  return { ok: false, status: res.status };
 }
 
+async function intranetPost(env, body) {
+  const a = await intranetSend(env, '/api/ingest/metrics', body, 'intranet push');
+  if (!a) return { ok: false };
+  if (a.status !== 200) { intranetRefused(a, 'intranet push'); return { ok: false, status: a.status }; }
+  const nk = (a.j && Array.isArray(a.j.new_keys)) ? a.j.new_keys : [];
+  console.log('intranet push: saved ' + (a.j && a.j.saved) + ' metric(s), generated_at ' + body.generated_at
+    + (nk.length ? '; new keys waiting under Hidden in Admin → Homepage metrics: ' + nk.join(', ') : ''));
+  return { ok: true, status: 200, saved: a.j && a.j.saved, newKeys: nk };
+}
+
+// Returns the Brand Partners it read (or null), for the brand list.
 async function intranetPush(env) {
   subreqReset();   // this invocation's own budget
   const t0 = Date.now();
@@ -14748,13 +14761,188 @@ async function intranetPush(env) {
   const body = intranetPayload(r, times[0] || new Date().toISOString());
   if (!body.metrics.some(m => m.value_numeric != null)) {
     console.error('intranet push: nothing could be read, so nothing was sent (the intranet shows "Data may be delayed" after 2 hours)');
-    return;
+    return r.active || null;
   }
   const bad = intranetProblems(body);
-  if (bad.length) { console.error('intranet push: NOT sent, the payload breaks the intranet’s rules: ' + bad.join(' | ')); return; }
+  if (bad.length) { console.error('intranet push: NOT sent, the payload breaks the intranet’s rules: ' + bad.join(' | ')); return r.active || null; }
   console.log('intranet push: ' + body.metrics.map(m => m.key + '=' + m.value_display).join(' '));
   await intranetPost(env, body);
   console.log('intranet push took ' + (Date.now() - t0) + 'ms — ' + subreqSummary());
+  return r.active || null;
+}
+
+// ─── Intranet brand list (2026-12-15) ────────────────────────────────────────
+// Once an hour, after the metrics, this worker sends the intranet's Brands page
+// its list: POST {INTRANET_URL}/api/ingest/brands with the same service token.
+// Contract: "The brand list" in the intranet repo's
+// docs/MARKETING_DASHBOARD_INTEGRATION.md.
+//
+//   * The list is the Brand Partners that active_brands counts
+//     (intranetActiveBrands), so the page and the homepage number match. The one
+//     difference: names with the word demo or test are left out (the sign book's
+//     rule; whole words, so Testosil stays).
+//   * Always the FULL list: a brand left out comes off the page. So when any
+//     part could not be read, nothing is sent and the page keeps its last list.
+//   * Only these fields ever leave: id, name, website, logo_url, product_types,
+//     concerns, product_count, live_products. Every employee can see the page:
+//     no contacts, prices, plans, pilot or contract status, notes or compliance
+//     flags, and "(pilot)" / "(restart)" are taken off the names.
+//   * Ids and names come from the live brand book; the rest is Metabase's
+//     nightly copy. A brand that signed today goes with its name alone and gets
+//     its details the next morning.
+const INTRANET_BRANDS_MINUTE = 17;          // one of INTRANET_CRON's minutes
+const INTRANET_BRANDS_PER_QUERY = 1500;     // one row per brand, under MB_ROW_CAP
+const INTRANET_BRAND_PRODUCTS = ['badge', 'reviews', 'clinicianai', 'analysis'];
+// Addresses many brands share, and store previews: never a brand's own website.
+const INTRANET_SHARED_SITE_RE = /(^|\.)(amazon\.[a-z.]+|amzn\.to|a\.co|myshopify\.com|shopifypreview\.com|shopify\.com|google\.com|apple\.com|bit\.ly|tinyurl\.com|linktr\.ee|etsy\.com|walmart\.com|ebay\.com|facebook\.com|instagram\.com|tiktok\.com|dropbox\.com|notion\.site|wpenginepowered\.com)$/;
+
+// One row per brand. "Live" is the Billing tab's rule and its four product
+// groups (BD_WF_WIDGET_SQL), on any of the last 30 complete days. Products: not
+// discarded and not rejected. `ids` are app brand ids, digits only (checked by
+// the caller); from and y are fmt() output.
+function intranetBrandsSql(ids, from, y) {
+  return `with b as (select ID, HUBSPOT_COMPANY_ID::varchar as hc from STAGING.STG_BRANDS where ID in (${ids.join(',')})),
+p as (
+  select ID, HEALTH_BRAND_ID as bid, lower(regexp_substr(PRODUCT_PAGE_URL, '^https?://([^/?#:]+)', 1, 1, 'ie', 1)) as host
+  from STAGING.STG_PRODUCTS where HEALTH_BRAND_ID in (select ID from b) and DISCARDED_AT is null and REJECTED_AT is null
+),
+n as (select bid, count(*) as n from p group by 1),
+h as (
+  select bid, listagg(host, '|') within group (order by n desc, host) as hosts
+  from (select bid, host, count(*) as n from p where host is not null group by 1, 2) group by 1
+),
+t as (
+  select p.bid, listagg(distinct s.NAME, '|') as types from p
+  join STAGING.STG_HEALTH_BRAND_PRODUCTS_PRODUCT_SUBTYPES j on j.HEALTH_BRAND_PRODUCT_ID = p.ID
+  join STAGING.STG_PRODUCT_SUBTYPES s on s.ID = j.PRODUCT_SUBTYPE_ID group by 1
+),
+c as (
+  select p.bid, listagg(distinct x.NAME, '|') as concerns from p
+  join STAGING.STG_HEALTH_BRAND_PRODUCTS_CONCERNS j on j.HEALTH_BRAND_PRODUCT_ID = p.ID
+  join STAGING.STG_HEALTH_CONCERNS x on x.ID = j.HEALTH_CONCERN_ID group by 1
+),
+w as (
+  select brand_id as bid, listagg(distinct case when split_part(usage_type, ':', 2) in ('quant', 'sticker', 'brand', 'popup') then 'badge'
+    when split_part(usage_type, ':', 2) = 'qual' then 'reviews'
+    when usage_type like 'widget_view:gpt%' then 'clinicianai'
+    when split_part(usage_type, ':', 2) = 'analysis' then 'analysis' end, '|') as live
+  from analytics_production.intermediate.int_daily_widget_usage
+  where usage_type like 'widget_view:%' and users >= 10 and day >= '${from}'::date and day <= '${y}'::date group by 1
+),
+co as (
+  select ID::varchar as id, max(PROPERTY_DOMAIN) as dom, max(PROPERTY_HS_LOGO_URL) as logo
+  from STAGING.STG_HUBSPOT_COMPANIES where ID::varchar in (select hc from b) group by 1
+)
+select b.ID::varchar as BRAND_KEY, n.n as PRODUCTS, h.hosts as HOSTS, t.types as TYPES, c.concerns as CONCERNS,
+  w.live as LIVE, co.dom as DOM, co.logo as LOGO
+from b left join n on n.bid = b.ID left join h on h.bid = b.ID left join t on t.bid = b.ID left join c on c.bid = b.ID
+left join w on w.bid = b.ID left join co on co.id = b.hc
+order by b.ID`;
+}
+
+// 'https://www.Brand.com/shop?x=1' → 'brand.com'; '' when it is no website of
+// the brand's own (a marketplace, a link shortener) or no address at all.
+function intranetSite(v) {
+  const h = String(v || '').trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#:]/)[0].replace(/^www\d*\./, '');
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) && !INTRANET_SHARED_SITE_RE.test(h) ? h : '';
+}
+const intranetSameSite = (a, b) => a === b || a.endsWith('.' + b) || b.endsWith('.' + a);
+// 'Salt & Stone®' → 'saltstone'
+const intranetPlain = s => String(s || '').replace(/[™®©]/g, '').normalize('NFKD').toLowerCase().replace(/\band\b/g, ' ').replace(/[^a-z0-9]+/g, '');
+// Does the address carry the brand's name? ('Blume' and itsblume.com: yes.)
+function intranetNamedSite(name, site) {
+  const n = intranetPlain(name).replace(/^the(?=.{3})/, '');
+  const l = site.split('.').slice(0, -1).map(x => x.replace(/-/g, '')).sort((a, b) => b.length - a.length)[0] || '';
+  return n.length >= 3 && l.length >= 3 && (l.includes(n) || n.includes(l) || l.replace('and', '').includes(n));
+}
+// HubSpot's company is often the brand's parent or agency, so for about one
+// brand in five its website is someone else's. In this order:
+//   1. HubSpot's address, when one of the brand's product links agrees with it
+//      (the shorter of brand.com and shop.brand.com);
+//   2. a product link, then HubSpot's address, that carries the brand's name;
+//   3. the address most of its products are on;
+//   4. none: HubSpot's alone, under another name, is more likely an agency's.
+// The logo is HubSpot's too, so it goes only when that company is the brand
+// itself (1, or its address carries the name). Without one the intranet shows
+// the brand's initials, and an admin can upload a logo there.
+function intranetBrandSite(name, dom, hosts) {
+  const d = intranetSite(dom), hs = String(hosts || '').split('|').map(intranetSite).filter(Boolean);
+  const own = d && hs.find(h => intranetSameSite(d, h)), named = !!d && intranetNamedSite(name, d);
+  const website = own ? (own.length < d.length ? own : d)
+    : hs.find(h => intranetNamedSite(name, h)) || (named ? d : '') || hs[0] || null;
+  return { website, ownCompany: !!own || named };
+}
+// 'Joylux ( Pilot) ' → 'Joylux'
+function intranetBrandName(s) {
+  return String(s || '').replace(/\(\s*(?:re-?start|pilot|new deal)\s*\)/gi, ' ').replace(/-\s*new deal\b/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 100).trim();
+}
+
+// The list from the brand book's partners (ids and names, in step) and the
+// query's rows. Pure, so the tests can check every field.
+function intranetBrandList(ids, names, rows) {
+  const by = {};
+  for (const r of rows || []) by[String(r.BRAND_KEY)] = r;
+  const parts = v => String(v || '').split('|').filter(Boolean);
+  const out = [];
+  (ids || []).forEach((id, i) => {
+    const name = intranetBrandName((names || [])[i]);
+    if (!name || /\b(demo|test)\b/i.test(name)) return;
+    const r = by[id] || {}, site = intranetBrandSite(name, r.DOM, r.HOSTS), live = parts(r.LIVE);
+    out.push({
+      id, name, website: site.website,
+      logo_url: site.ownCompany && /^https:\/\//.test(r.LOGO || '') && r.LOGO.length <= 300 ? r.LOGO : null,
+      product_types: parts(r.TYPES), concerns: parts(r.CONCERNS),
+      product_count: Number(r.PRODUCTS) > 0 ? Number(r.PRODUCTS) : null,
+      live_products: INTRANET_BRAND_PRODUCTS.filter(k => live.includes(k)),
+    });
+  });
+  return out;
+}
+
+// `active` is what intranetActiveBrands read for the metrics just sent.
+async function intranetPushBrands(env, active) {
+  const t0 = Date.now(), stop = why => { console.error('intranet brands: NOT sent — ' + why + ' (the page keeps its last list)'); return { ok: false }; };
+  if (!active || !(active.ids || []).length) return stop('the Brand Partners could not be read');
+  // Without Recurly the partners are counted another way: brands would leave
+  // the page and come back an hour later.
+  if (!active.recurly) return stop('Recurly was not read');
+  if (active.ids.length !== (active.names || []).length || active.ids.some(id => !/^\d+$/.test(id))) return stop('the Brand Partners have unexpected ids');
+  const y = fmt(yesterdayET()), from = intranetDay(y, -29);
+  const read = new Date().toISOString();
+  let rows = [];
+  try {
+    for (let i = 0; i < active.ids.length; i += INTRANET_BRANDS_PER_QUERY) {
+      rows = rows.concat(await mbQuery(env, intranetBrandsSql(active.ids.slice(i, i + INTRANET_BRANDS_PER_QUERY), from, y)));
+    }
+  } catch (e) { return stop('the brand details could not be read: ' + String((e && e.message) || e).slice(0, 300)); }
+  // A half-loaded warehouse would blank every website, category or icon.
+  if (rows.length * 2 < active.ids.length) return stop('details came back for only ' + rows.length + ' of ' + active.ids.length + ' brands');
+  for (const k of ['PRODUCTS', 'TYPES', 'CONCERNS', 'LIVE', 'DOM']) {
+    if (!rows.some(r => r[k])) return stop('no brand has any ' + k);
+  }
+  const brands = intranetBrandList(active.ids, active.names, rows);
+  const n = k => brands.filter(b => (Array.isArray(b[k]) ? b[k].length : b[k] != null)).length;
+  console.log('intranet brands: ' + brands.length + ' of ' + active.ids.length + ' Brand Partners, ' + n('website') + ' with a website, '
+    + n('logo_url') + ' with a logo, ' + n('live_products') + ' with a product live');
+  const a = await intranetSend(env, '/api/ingest/brands', { generated_at: [active.asOf, read].filter(Boolean).sort()[0], brands }, 'intranet brands');
+  if (!a) return { ok: false };
+  if (a.status !== 200) {
+    if (a.status === 409) console.error('intranet brands: the intranet refused the list as cut short — ' + ((a.j && a.j.error) || ''));
+    else intranetRefused(a, 'intranet brands');
+    return { ok: false, status: a.status };
+  }
+  const j = a.j || {}, warn = Array.isArray(j.warnings) ? j.warnings : [];
+  console.log('intranet brands: saved ' + j.saved + ' (' + j.added + ' new, ' + j.removed + ' gone, ' + j.changed + ' changed) in ' + (Date.now() - t0) + 'ms'
+    + (warn.length ? '; ' + warn.length + ' detail(s) left blank: ' + warn.slice(0, 5).join(' | ') : ''));
+  return { ok: true, status: 200, saved: j.saved };
+}
+
+// One run of INTRANET_CRON: the metrics, then once an hour the brand list. Never
+// throws, and a failed metrics push does not stop the list.
+async function intranetPushAll(env, scheduledTime) {
+  const active = await intranetPush(env).catch(e => { console.error('intranet push failed:', e && e.message); return null; });
+  if (new Date(scheduledTime).getUTCMinutes() !== INTRANET_BRANDS_MINUTE) return;
+  await intranetPushBrands(env, active).catch(e => console.error('intranet brands failed:', e && e.message));
 }
 
 // ─── Sign-in: Cloudflare Access (Google), 2026-11-10 ─────────────────────────
@@ -14865,7 +15053,7 @@ export default {
     // runs scheduled() once per matching cron expression, and event.cron says
     // which one. It must not run the warm loop below.
     if (event.cron === INTRANET_CRON) {
-      ctx.waitUntil(intranetPush(env).catch(e => console.error('intranet push failed:', e && e.message)));
+      ctx.waitUntil(intranetPushAll(env, event.scheduledTime));
       return;
     }
     ctx.waitUntil((async () => {

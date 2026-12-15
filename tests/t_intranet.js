@@ -11,7 +11,7 @@ const logs=[];
 const say=k=>(...a)=>logs.push(k+' '+a.join(' '));
 const W={console:{log:say('log'),warn:say('warn'),error:say('error')},TextEncoder,TextDecoder,TransformStream,ReadableStream,Response,setTimeout,URL};
 vm.createContext(W);
-vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_METRICS_PAUSED,INTRANET_CLINICIANS_SQL,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,bdBrandKind,bdBrandPartners,intranetActiveBrands,INTRANET_ACTIVE_HIST,intranetPilotConversion,intranetWidgetBrands,intranetWidgetBrandsSql,intranetReviews,intranetReviewsSql,intranetWebsite,intranetOnboarded,intranetChurned,intranetChats,intranetInvoices,_baSummaryRc,_baSummary,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql,intranetRevenue,BD_WF_LAST,INTRANET_BILLING_TRY,INTRANET_BILLING_RETRY_SEC,INTRANET_BILLING_REBUILD_SEC});',W);
+vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_METRICS_PAUSED,INTRANET_CLINICIANS_SQL,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,bdBrandKind,bdBrandPartners,intranetActiveBrands,INTRANET_ACTIVE_HIST,intranetPilotConversion,intranetWidgetBrands,intranetWidgetBrandsSql,intranetReviews,intranetReviewsSql,intranetWebsite,intranetOnboarded,intranetChurned,intranetChats,intranetInvoices,_baSummaryRc,_baSummary,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql,intranetRevenue,BD_WF_LAST,INTRANET_BILLING_TRY,INTRANET_BILLING_RETRY_SEC,INTRANET_BILLING_REBUILD_SEC,INTRANET_BRANDS_MINUTE,INTRANET_BRANDS_PER_QUERY,MB_ROW_CAP,intranetBrandsSql,intranetBrandSite,intranetBrandName,intranetBrandList,intranetPushBrands,intranetPushAll});',W);
 
 // ── The intranet's rules, from its contract ─────────────────────────────────
 const KEY=/^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -53,7 +53,7 @@ ck('every key fits the intranet\u2019s key rule',APPROVED.every(k=>KEY.test(k)&&
 // and said so, where that repo is not checked out).
 const DOC=process.env.INTRANET_DOC||'../../Claude Apps/frontrow-intranet/docs/MARKETING_DASHBOARD_INTEGRATION.md';
 if(fs.existsSync(DOC)){
-  const t=fs.readFileSync(DOC,'utf8');const tm=t.slice(t.indexOf('## Team metrics'));
+  const t=fs.readFileSync(DOC,'utf8');const tm=t.slice(t.indexOf('## Team metrics')).split(/\n## /)[0];   // that section only
   const keys=[...tm.matchAll(/^\| `([a-z0-9_.-]+)` \|/gm)].map(m=>m[1]);
   ck('every team metric the intranet suggests is sent: no team page says "Coming soon"',
     keys.length>20?keys.filter(k=>!SENT.includes(k)):['the Team metrics table was not found'],[]);
@@ -168,7 +168,7 @@ ck('INTRANET_CLIENT_ID is a service token Client ID',/^INTRANET_CLIENT_ID\s*=\s*
 ck('the Client Secret is never in wrangler.toml',/^\s*INTRANET_CLIENT_SECRET\s*=/m.test(toml),false);
 const sched=src.slice(src.indexOf('async scheduled('),src.indexOf('async fetch('));
 ck('scheduled() sends INTRANET_CRON to the push and returns before the warm loop',
-  /if \(event\.cron === INTRANET_CRON\) \{[\s\S]*?intranetPush\(env\)[\s\S]*?return;\s*\}/.test(sched)&&sched.indexOf('INTRANET_CRON')<sched.indexOf('AZ_PRECOMPUTED_WINDOWS'),true);
+  /if \(event\.cron === INTRANET_CRON\) \{\s*ctx\.waitUntil\(intranetPushAll\(env, event\.scheduledTime\)\);\s*return;\s*\}/.test(sched)&&sched.indexOf('INTRANET_CRON')<sched.indexOf('AZ_PRECOMPUTED_WINDOWS'),true);
 ck('no service binding (it would skip Access)',/^\s*\[\[services\]\]/m.test(toml),false);
 
 // ── 7. Dates and the Active Brands history ──────────────────────────────────
@@ -356,7 +356,7 @@ const BN=W.bdBrandPartners(BOOK,NORC);
 ck('without Recurly the app’s active state counts (discarded and test brands out)',BN,{n:9,active:5,pilotsLive:2,pilotsWaiting:2,overlap:0,recurly:false});
 ck('  its active part is exactly the app’s Active Brands card (_baSummary)',BN.active,W._baSummary(BOOK).total);
 const BC=W.bdBrandPartners([{id:1,name:'A',hubspotCompanyId:55,recurly:rcB('invoice',5)},{id:2,name:'B',recurly:rcB('trial')},{id:3,name:'C',hubspotCompanyId:77,recurly:rcB('expired')}],RC,true);
-ck('with ids: the partners\u2019 app ids and the HubSpot companies they have, an ended brand\u2019s left out',[BC.ids,BC.cos],[['1','2'],['55']]);
+ck('with ids: the partners\u2019 app ids, their names in step and the HubSpot companies they have, an ended brand\u2019s left out',[BC.ids,BC.names,BC.cos],[['1','2'],['A','B'],['55']]);
 ck('no meta at all is read as Recurly not read',W.bdBrandPartners(BOOK).recurly,false);
 ck('an empty book counts nothing',W.bdBrandPartners([],RC).n,0);
 
@@ -369,7 +369,8 @@ ck('an empty book counts nothing',W.bdBrandPartners([],RC).n,0);
   logs.length=0;
   const r1=await W.intranetActiveBrands({CONTENT_STORE:kv},'2026-12-11');
   ck('the read sends Brand Partners, dated by the brand book',[r1.n,r1.prev,r1.asOf],[8,null,'2026-12-11T17:00:00.000Z']);
-  ck('  with the pilot count (live + waiting) and the partners\u2019 app ids (no names)',[r1.pilots,r1.ids],[4,['1','2','3','5','6','7','8','9']]);
+  ck('  with the pilot count (live + waiting) and the partners\u2019 app ids',[r1.pilots,r1.ids],[4,['1','2','3','5','6','7','8','9']]);
+  ck('  and, for the brand list, their names in step and whether Recurly was read',[r1.names[3],r1.names.length,r1.recurly],['Live Pilot',8,true]);
   ck('  and their HubSpot company ids, where they have one',r1.cos,[]);
   ck('  and the pilot conversion counts',r1.conv,{ended:0,converted:0,prevEnded:0,prevConverted:0});
   ck('  from the lite brand book, once',reads,1);
@@ -382,6 +383,7 @@ ck('an empty book counts nothing',W.bdBrandPartners([],RC).n,0);
   kv=kvStore();book={brands:BOOK,meta:{recurly:{ok:false},generatedAt:'2026-12-11T17:00:00.000Z'}};
   const r2=await W.intranetActiveBrands({CONTENT_STORE:kv},'2026-12-11');
   ck('without Recurly: the app’s count is sent, and kept out of the history',[r2.n,kv.m.has(W.INTRANET_ACTIVE_HIST)],[9,false]);
+  ck('  and says so, which holds back the brand list',r2.recurly,false);
   kv=kvStore();book=new Error('Grafana down');
   let err='';try{await W.intranetActiveBrands({CONTENT_STORE:kv},'2026-12-11');}catch(e){err=e.message;}
   ck('a brand book that cannot be read throws (the push sends "—")',err,'the BD Tracker brand book could not be read');
@@ -519,6 +521,89 @@ await realGather({});
 ck('a paused metric costs nothing: its read does not run',ran,['active','clinicians','widgets','demos','signups','reviews','widgetBrands','churned:100','onboarded','chats','web']);
 ck('  and it is not in the payload',W.intranetPayload(FULL,Date.now()).metrics.some(m=>OFF.includes(m.key)),false);
 W.INTRANET_METRICS.length=0;W.INTRANET_METRICS.push(...ALL);
+
+// ── 13. The brand list for the intranet's Brands page ───────────────────────
+// Every brand here is made up.
+{
+  const site=(n,d,h)=>W.intranetBrandSite(n,d,h);
+  ck('website: HubSpot’s address when a product link agrees, the shorter of the two',
+    [site('Larkmoor','larkmoor.com','shop.larkmoor.com'),site('Larkmoor','https://www.Larkmoor.com/home','www.larkmoor.com'),site('Larkmoor','partner.larkmoor.com','larkmoor.com')].map(x=>x.website),['larkmoor.com','larkmoor.com','larkmoor.com']);
+  ck('  another company’s address (a parent, an agency) loses to the product links, and its logo is not the brand’s',
+    site('Larkmoor','bigagency.com','trylarkmoor.com|bigagency-offers.com'),{website:'trylarkmoor.com',ownCompany:false});
+  ck('  a product link with the brand’s name beats a busier one without',site('Larkmoor','bigagency.com','dealsite.com|getlarkmoor.com').website,'getlarkmoor.com');
+  ck('  HubSpot’s address with the brand’s name beats links without it, and its logo is used',site('Larkmoor Labs','larkmoor.com','zentova.com'),{website:'larkmoor.com',ownCompany:true});
+  ck('  else the address most products are on',site('Larkmoor','bigagency.com','zentova.com|other.com').website,'zentova.com');
+  ck('  an agency’s address alone is no website at all',site('Larkmoor','bigagency.com',''),{website:null,ownCompany:false});
+  ck('  marketplaces, link shorteners and store previews never count',
+    ['www.amazon.com','amazon.co.uk','bit.ly','larkmoor.myshopify.com','x1.shopifypreview.com','docs.google.com','dev.wpenginepowered.com'].map(h=>site('Zed',null,h).website),Array(7).fill(null));
+  ck('  but a name that only ends like one does',site('Natpamazon','','natpamazon.com').website,'natpamazon.com');
+  ck('  names match through accents, marks, & and "The"',
+    [['Éstaroux®','estaroux.com'],['Salt & Fern','saltandfern.com'],['The Quillby','quillby.co'],['Orrin-Vale™','orrinvalehealth.com']].map(([n,d])=>site(n,d,'').website),['estaroux.com','saltandfern.com','quillby.co','orrinvalehealth.com']);
+  ck('names: pilot and restart notes and stray spaces come off, other brackets stay',
+    ['Joymoor ( Pilot) ','Brack Labs (restart)','Tessel (Pilot)','Dune - New Deal',' Two  Spaces ','Sleep(ish)','Vale Ritual (KetoVale)'].map(W.intranetBrandName),['Joymoor','Brack Labs','Tessel','Dune','Two Spaces','Sleep(ish)','Vale Ritual (KetoVale)']);
+
+  const ROWS=[
+    {BRAND_KEY:'1',PRODUCTS:4,HOSTS:'larkmoor.com',TYPES:'Topicals|Vitamins / supplements',CONCERNS:'Gut health',LIVE:'reviews|badge',DOM:'larkmoor.com',LOGO:'https://logos.example.test/1'},
+    {BRAND_KEY:'2',PRODUCTS:null,HOSTS:null,TYPES:null,CONCERNS:null,LIVE:null,DOM:'bigagency.com',LOGO:'https://logos.example.test/2'},
+    {BRAND_KEY:'3',PRODUCTS:1,HOSTS:'quillby.co',TYPES:'Topicals',CONCERNS:'Other',LIVE:'clinicianai|something_new',DOM:'quillby.co',LOGO:'http://logos.example.test/3'},
+  ];
+  const L=W.intranetBrandList(['1','2','3','4','5','6'],['Larkmoor (pilot)','Fennimore','Quillby','Signed Today','Acme Demo','Testosil'],ROWS);
+  ck('a brand with everything',L[0],{id:'1',name:'Larkmoor',website:'larkmoor.com',logo_url:'https://logos.example.test/1',product_types:['Topicals','Vitamins / supplements'],concerns:['Gut health'],product_count:4,live_products:['badge','reviews']});
+  ck('  a brand with no products yet: no agency website or logo, no count of 0',L[1],{id:'2',name:'Fennimore',website:null,logo_url:null,product_types:[],concerns:[],product_count:null,live_products:[]});
+  ck('  a product group the intranet does not know and a plain http logo are left out',[L[2].live_products,L[2].logo_url],[['clinicianai'],null]);
+  ck('  a brand too new for the nightly copy goes with its name; demo and test names do not go, Testosil does',L.slice(3).map(b=>b.name),['Signed Today','Testosil']);
+  const FIELDS=['concerns','id','live_products','logo_url','name','product_count','product_types','website'];
+  ck('only the eight agreed fields ever leave',L.every(b=>JSON.stringify(Object.keys(b).sort())===JSON.stringify(FIELDS)),true);
+  if(fs.existsSync(DOC)){
+    const sec=fs.readFileSync(DOC,'utf8').split('\n## The brand list')[1].split(/\n## /)[0].split('`live_products` follows')[0];
+    const doc=[...sec.matchAll(/^\| (`[a-z_`, ]+) \|/gm)].flatMap(m=>m[1].match(/[a-z_]+/g)).filter(k=>!['generated_at','brands'].includes(k)).sort();
+    ck('  and they are the fields in the intranet’s own contract',doc,FIELDS);
+  }else console.log('SKIP the intranet’s brand list fields: '+DOC+' is not here');
+
+  const q=W.intranetBrandsSql(['1','22'],'2026-11-11','2026-12-10');
+  ck('the query: these brands only, live products, 10+ viewers in the last 30 complete days',
+    [/where ID in \(1,22\)/.test(q),/DISCARDED_AT is null and REJECTED_AT is null/.test(q),/users >= 10 and day >= '2026-11-11'::date and day <= '2026-12-10'::date/.test(q)],[true,true,true]);
+  const bd=src.slice(src.indexOf('const BD_WF_WIDGET_SQL'),src.indexOf('bt as (select brand_key')),grp=/\('quant', 'sticker', 'brand', 'popup'\)/;
+  ck('  the Clinicians’ Choice widgets are the Billing tab’s group',grp.test(bd)&&grp.test(q),true);
+  ck('  nothing private is read: no price, contact, plan, status, email, lawsuit or note',/price|contact|subscription|pilot|email|lawsuit|fda|payment|owner|manager|note|status/i.test(q),false);
+  ck('  one query stays under Metabase’s row cap',W.INTRANET_BRANDS_PER_QUERY<W.MB_ROW_CAP,true);
+
+  const mins=W.INTRANET_CRON.split(' ')[0].split(',').map(Number);
+  ck('it goes on one of the push’s own minutes',mins.includes(W.INTRANET_BRANDS_MINUTE),true);
+  const realPush=W.intranetPush,realPB=W.intranetPushBrands,runs=[];
+  W.intranetPush=async()=>{runs.push('metrics');return {ids:['1']};};W.intranetPushBrands=async(env,a)=>{runs.push('brands:'+(a&&a.ids));throw new Error('x');};
+  for(const m of mins)await W.intranetPushAll({},Date.UTC(2026,11,11,15,m));
+  ck('  once an hour, after the metrics, with the Brand Partners they read; a failure never throws',runs,['metrics','metrics','brands:1','metrics','metrics']);
+  W.intranetPush=async()=>{throw new Error('y');};runs.length=0;await W.intranetPushAll({},Date.UTC(2026,11,11,15,W.INTRANET_BRANDS_MINUTE));
+  ck('  a failed metrics push leaves no Brand Partners to send',runs,['brands:null']);
+  W.intranetPush=realPush;W.intranetPushBrands=realPB;
+
+  const realMb=W.mbQuery,realY=W.yesterdayET;let asks=[],back=ROWS;
+  W.yesterdayET=()=>new Date(Date.UTC(2026,11,10));
+  W.mbQuery=async(env,sql)=>{asks.push(sql);if(back instanceof Error)throw back;return back;};
+  const ACTIVE={ids:['1','2','3','4'],names:['Larkmoor','Fennimore','Quillby','Signed Today'],recurly:true,asOf:'2026-12-11T15:00:00.000Z'};
+  const go=async(active,status,body)=>{calls=[];logs.length=0;asks=[];W.fetch=answer(status||200,body||{saved:4,changed:2,added:1,removed:0,warnings:[]});return W.intranetPushBrands(ENV,active);};
+  const r=await go(ACTIVE),b=JSON.parse(calls[0].init.body);
+  ck('one POST to /api/ingest/brands with the same token',[calls.length,calls[0].u,calls[0].init.headers['CF-Access-Client-Id'],calls[0].init.redirect],[1,'https://intranet.example.test/api/ingest/brands','abc.access','manual']);
+  ck('  the full list, dated by its older read, and nothing else',[b.brands.map(x=>x.id),b.generated_at,Object.keys(b)],[['1','2','3','4'],'2026-12-11T15:00:00.000Z',['generated_at','brands']]);
+  ck('  logged with what changed, and no brand name',[r.ok,logs.some(l=>/saved 4 \(1 new, 0 gone, 2 changed\)/.test(l)),logs.some(l=>/Larkmoor|Fennimore/.test(l))],[true,true,false]);
+  const held=async(a,m)=>{const x=await go(a);return [x.ok,calls.length,logs.some(l=>l.startsWith('error')&&l.includes(m))];};
+  ck('nothing is sent without the Brand Partners',await held(null,'could not be read'),[false,0,true]);
+  ck('  without Recurly (a different count: brands would flicker)',await held({...ACTIVE,recurly:false},'Recurly was not read'),[false,0,true]);
+  ck('  with an id that is not a number, which never reaches the SQL',[await held({...ACTIVE,ids:['1','2','3','4) or (1=1']},'unexpected ids'),asks.length],[[false,0,true],0]);
+  back=new Error('Metabase query failed: x');ck('  when Metabase fails',await held(ACTIVE,'could not be read: Metabase query failed'),[false,0,true]);
+  back=ROWS.slice(0,1);ck('  when fewer than half the brands come back',await held(ACTIVE,'only 1 of 4'),[false,0,true]);
+  back=ROWS.map(x=>({...x,LIVE:null}));ck('  when no brand has a product live (an empty usage table)',await held(ACTIVE,'no brand has any LIVE'),[false,0,true]);
+  back=ROWS;
+  const cut=await go(ACTIVE,409,{error:'This list has 4 brands and the catalog has 900.'});
+  ck('a list refused as cut short is logged and never forced',[cut.ok,calls.length,logs.some(l=>/cut short — This list has 4/.test(l)),/allow_shrink/.test(calls[0].init.body)],[false,1,true,false]);
+  await go(ACTIVE,404,{error:'Not found'});
+  ck('an intranet without the Brands page yet is logged, not thrown',logs.some(l=>/intranet brands: the intranet answered 404/.test(l)),true);
+  const many=Array.from({length:W.INTRANET_BRANDS_PER_QUERY+1},(_,i)=>String(i+1));
+  back=ROWS;await go({...ACTIVE,ids:many,names:many.map(x=>'Brand '+x)});
+  ck('a longer list is read in parts',asks.length,2);
+  W.mbQuery=realMb;W.yesterdayET=realY;
+}
 
 console.log(pass+' passed, '+fail+' failed');
 if(fail)process.exit(1);

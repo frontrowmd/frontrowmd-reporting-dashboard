@@ -133,6 +133,29 @@ company metrics to the intranet's homepage stats bar: `intranetPush` in
   again for 4 hours (`INTRANET_BILLING_RETRY_SEC`); a copy over 3 days old
   goes out as "—".
 
+## Intranet brand list
+
+Once an hour (the :17 run of the same cron, right after the metrics) the worker
+sends the intranet's Brands page the full list of Brand Partners:
+`intranetPushBrands` in `worker.js`, contract under "The brand list" in the
+intranet repo's `docs/MARKETING_DASHBOARD_INTEGRATION.md`. Same URL, Client ID
+and secret as the metrics.
+
+- **Who is on it:** the brands `active_brands` counts, less any whose name has
+  the word demo or test. A real brand with one of those words would be left out
+  too: change the rule in `intranetBrandList`.
+- **What is sent:** id, name, website, logo, product types, health concerns,
+  number of products, and which of the four FrontrowMD products are live (the
+  Billing tab's rule, last 30 complete days). Every employee can see the page,
+  so never add prices, contacts, plans, pilot or contract status, notes or
+  compliance flags. `tests/t_intranet.js` fails if another field is added.
+- **Website and logo:** HubSpot's company is often the brand's parent or agency,
+  so its product links decide (`intranetBrandSite`). A wrong one is fixed on the
+  intranet in Admin → Brands, and stays fixed.
+- **If anything could not be read, nothing is sent** and the page keeps its last
+  list: a brand missing from the list comes off the page.
+- Results are logged as `intranet brands: …` in Workers Logs.
+
 ## Updating Monthly Budgets
 
 Edit the `BUDGET_BY_MONTH` object near the top of `worker.js`. Add new month entries as needed.
