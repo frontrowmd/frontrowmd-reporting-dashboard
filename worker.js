@@ -14012,7 +14012,10 @@ async function slackSweep(env) {
 //   * Every metric goes in every push. One whose source could not be read goes
 //     as "—" with no numbers, so a stuck value cannot pass for a current one.
 //     When nothing at all could be read, nothing is sent, and the intranet's
-//     own "Data may be delayed" note takes over.
+//     own "Data may be delayed" note takes over. The one exception: a metric
+//     whose source is not connected yet (tickets_answered_30d, until
+//     PYLON_API_TOKEN is set) is left out, so the intranet keeps saying
+//     "Coming soon" rather than "—".
 //   * generated_at is the OLDEST read behind the numbers, so a source serving
 //     a last good copy ages the whole snapshot honestly. The one exception is
 //     the Billing tab's copy (revenue growth): it covers complete months only
@@ -14023,7 +14026,8 @@ async function slackSweep(env) {
 //     nothing to compare against. delta_label is null whenever delta_pct is.
 //
 // Settings: INTRANET_URL and INTRANET_CLIENT_ID are wrangler.toml vars, and
-// INTRANET_CLIENT_SECRET is a Worker secret (Alex sets it himself). The fetch
+// INTRANET_CLIENT_SECRET is a Worker secret (Alex sets it himself), as is
+// PYLON_API_TOKEN, for the ticket count. The fetch
 // needs the global_fetch_strictly_public compatibility flag: without it, a
 // fetch to another Worker on this account fails with error 1042. Never use a
 // service binding for this: it would skip Access, and the intranet accepts
@@ -14061,6 +14065,8 @@ const INTRANET_METRICS = [
   { key: 'brands_signed_mtd', unit: 'brands' },           // Signed Brands this month (Growth Overview's count)
   { key: 'signed_per_demo_pct', unit: 'percent' },        // Signed ÷ Demos, last complete month (Growth Overview)
   { key: 'revenue_growth_pct', unit: 'percent' },         // invoiced revenue, last complete month vs the one before
+  // Added 2026-12-16 for Customer Success. Not sent until PYLON_API_TOKEN is set.
+  { key: 'tickets_answered_30d', unit: 'tickets' },       // Pylon tickets the team replied to in the last 30 days, each once
 ];
 // To pause a metric, move its line here: it is not sent and its read does not
 // run. Keep the key exactly as it is (the intranet already knows it; a renamed
@@ -14189,7 +14195,10 @@ function intranetPayload(r, asOf) {
     const g = (v.inv - v.prevInv) / v.prevInv * 100;
     put('revenue_growth_pct', intranetRound1(g), intranetSignedPct(g), null, null);
   }
-  const metrics = INTRANET_METRICS.map(m => Object.assign({ key: m.key },
+  const t = r.tickets;
+  if (t && Number.isFinite(t.n)) put('tickets_answered_30d', t.n, intranetCount(t.n), null, null);
+  const skip = r.notConnected || [];   // a source that is not set up yet: its keys are left out
+  const metrics = INTRANET_METRICS.filter(m => !skip.includes(m.key)).map(m => Object.assign({ key: m.key },
     got[m.key] || { value_display: '—', value_numeric: null, delta_pct: null, delta_label: null }, { unit: m.unit }));
   return { generated_at: new Date(asOf).toISOString(), metrics };
 }
@@ -14548,6 +14557,58 @@ async function intranetInvoices(env, today) {
   return d;
 }
 
+// Tickets answered (tickets_answered_30d, 2026-12-16): the Pylon tickets where
+// a customer wrote in and the team's latest message is from the last 30 days,
+// so every ticket with at least one reply in those days, counted once. Only the
+// count is kept: the tickets Pylon sends back are counted by id and dropped.
+// No delta: Pylon keeps only each ticket's LATEST reply, so a ticket answered in
+// both months would be missing from the earlier one.
+// PYLON_API_TOKEN needs "Issues: View only" and nothing else. To see what the
+// count includes, run tests/pylon-check.js (it prints counts only).
+const PYLON_PAGE = 200;        // tickets per request. Pylon allows 1,000, but each comes with its whole first message
+const PYLON_MAX_PAGES = 100;   // past 20,000 tickets something is wrong: say so rather than send part of the count
+function intranetTicketsFilter(since) {
+  return { operator: 'and', subfilters: [
+    { field: 'latest_vendor_message_activity_at', operator: 'time_is_after', value: since },   // "the latest message from your team"
+    { field: 'number_of_customer_messages', operator: 'greater_than', value: '0' },            // not one the team started and nobody answered
+  ] };
+}
+// How many tickets match a Pylon search filter.
+async function pylonCount(token, filter) {
+  const base = token.startsWith('pylon_api_eu_') ? 'https://api.eu.usepylon.com' : 'https://api.usepylon.com';
+  const ids = new Set();
+  let cursor;
+  for (let page = 0; page < PYLON_MAX_PAGES; page++) {
+    SUBREQ.n++;
+    const res = await fetch(base + '/issues/search', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({ filter, limit: PYLON_PAGE }, cursor ? { cursor } : {})),
+    });
+    const j = await res.json().catch(() => null);
+    if (!res.ok || !j || !Array.isArray(j.data)) {
+      const why = j && (j.code || (Array.isArray(j.errors) && j.errors[0]));
+      throw new Error('Pylon answered ' + res.status + (why ? ': ' + String(why).slice(0, 200) : ''));
+    }
+    j.data.forEach(x => ids.add(x.id));
+    if (!j.pagination || !j.pagination.has_next_page) return ids.size;
+    cursor = j.pagination.cursor;
+    if (!cursor) throw new Error('Pylon said there is another page but not where');
+  }
+  throw new Error('more than ' + PYLON_MAX_PAGES * PYLON_PAGE + ' tickets');
+}
+async function intranetTickets(env) {
+  const d = await kvCachedFetch(env, 'intranet_tickets_v1', INTRANET_CACHE_SEC, async () => {
+    const now = Date.now();
+    const iso = ms => new Date(ms).toISOString().slice(0, 19) + 'Z';
+    const n = await pylonCount(String(env.PYLON_API_TOKEN).trim(), intranetTicketsFilter(iso(now - 30 * 86400000)));
+    if (!(n > 0)) throw new Error('no tickets came back');
+    return { n, asOf: new Date(now).toISOString() };
+  });
+  if (!d) throw new Error('the Pylon ticket count failed');
+  return d;
+}
+
 // Regular Demos (regularTotal, the Key Metrics headline) and Demos Booked
 // (total: contacts created with a demo set, webinars left out, the "Demos
 // Booked" card) this month and over the same days last month, from one
@@ -14699,6 +14760,10 @@ async function intranetGather(env) {
     if (on('signed_per_demo_pct')) r.rate = book ? await read('Signed ÷ Demos', () => intranetSignedPerDemo(env, book, today)) : null;
   }
   if (on('revenue_growth_pct')) r.revenue = await read('revenue growth', () => intranetRevenue(env));
+  if (on('tickets_answered_30d')) {
+    if (String(env.PYLON_API_TOKEN || '').trim()) r.tickets = await read('Pylon tickets', () => intranetTickets(env));
+    else r.notConnected = ['tickets_answered_30d'];
+  }
   return r;
 }
 

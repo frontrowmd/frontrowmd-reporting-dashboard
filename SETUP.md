@@ -95,6 +95,7 @@ Each "tile" object follows this format:
 |--------|--------|
 | WINDSOR_API_KEY | Windsor.ai → Settings → API |
 | HUBSPOT_TOKEN | HubSpot → Settings → Integrations → Private Apps |
+| PYLON_API_TOKEN | Pylon → Settings → Integrations & dev → API → Tokens, with only "Issues: View only" (an Admin creates it) |
 
 ## Updating
 
@@ -120,11 +121,15 @@ company metrics to the intranet's homepage stats bar: `intranetPush` in
   arrives on the intranet as a new, hidden metric that an admin names and turns
   on in Admin → Homepage metrics. To retire one, hide it on the intranet first
   (a key that stops arriving keeps showing its last value).
-- Sent today: the 24 keys in `INTRANET_METRICS`, which is every key the
+- Sent today: the 25 keys in `INTRANET_METRICS`, which is every key the
   intranet's team pages suggest. The comment on each line says what it counts,
   and the query above each `intranet…` function says how. To pause one, move its
   line to `INTRANET_METRICS_PAUSED` unchanged: its read stops too, and the
   intranet keeps showing its last number.
+- `tickets_answered_30d` counts Pylon tickets and needs the `PYLON_API_TOKEN`
+  secret (`npx wrangler secret put PYLON_API_TOKEN`). Until it is set the key is
+  left out and the intranet says "Coming soon". `tests/pylon-check.js` prints
+  what the count includes, from this computer, before or after it is set.
 - Results are logged as `intranet push: …` in Workers Logs (saved count, new
   keys, or why it was refused). Tests: `tests/t_intranet.js`.
 - `revenue_growth_pct` comes from the BD Tracker's Billing tab copy, rebuilt

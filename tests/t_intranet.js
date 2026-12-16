@@ -11,7 +11,7 @@ const logs=[];
 const say=k=>(...a)=>logs.push(k+' '+a.join(' '));
 const W={console:{log:say('log'),warn:say('warn'),error:say('error')},TextEncoder,TextDecoder,TransformStream,ReadableStream,Response,setTimeout,URL};
 vm.createContext(W);
-vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_METRICS_PAUSED,INTRANET_CLINICIANS_SQL,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,bdBrandKind,bdBrandPartners,intranetActiveBrands,INTRANET_ACTIVE_HIST,intranetPilotConversion,intranetWidgetBrands,intranetWidgetBrandsSql,intranetReviews,intranetReviewsSql,intranetWebsite,intranetOnboarded,intranetChurned,intranetChats,intranetInvoices,_baSummaryRc,_baSummary,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql,intranetRevenue,BD_WF_LAST,INTRANET_BILLING_TRY,INTRANET_BILLING_RETRY_SEC,INTRANET_BILLING_REBUILD_SEC,INTRANET_BRANDS_MINUTE,INTRANET_BRANDS_PER_QUERY,MB_ROW_CAP,intranetBrandsSql,intranetBrandSite,intranetBrandName,intranetBrandList,intranetPushBrands,intranetPushAll});',W);
+vm.runInContext(src.slice(0,src.indexOf('\nexport default'))+'\nObject.assign(globalThis,{INTRANET_CRON,INTRANET_METRICS,INTRANET_METRICS_PAUSED,INTRANET_CLINICIANS_SQL,INTRANET_GOAL_REGULAR_DEMOS,INTRANET_GOAL_CLINICIAN_SIGNUPS,intranetPayload,intranetProblems,bdBrandKind,bdBrandPartners,intranetActiveBrands,INTRANET_ACTIVE_HIST,intranetPilotConversion,intranetWidgetBrands,intranetWidgetBrandsSql,intranetReviews,intranetReviewsSql,intranetWebsite,intranetOnboarded,intranetChurned,intranetChats,intranetInvoices,intranetTickets,PYLON_PAGE,PYLON_MAX_PAGES,_baSummaryRc,_baSummary,intranetDelta,intranetBig,intranetCount,intranetSameDayLastMonth,intranetActiveHistory,intranetPost,intranetPush,intranetWidgetSql,intranetRevenue,BD_WF_LAST,INTRANET_BILLING_TRY,INTRANET_BILLING_RETRY_SEC,INTRANET_BILLING_REBUILD_SEC,INTRANET_BRANDS_MINUTE,INTRANET_BRANDS_PER_QUERY,MB_ROW_CAP,intranetBrandsSql,intranetBrandSite,intranetBrandName,intranetBrandList,intranetPushBrands,intranetPushAll});',W);
 
 // ── The intranet's rules, from its contract ─────────────────────────────────
 const KEY=/^[a-z0-9][a-z0-9_.-]{0,63}$/;
@@ -43,7 +43,8 @@ const SENT=['active_brands','clinicians_in_network','widget_views_total','widget
   'demos_booked_mtd','pilot_brands_active','pilot_conversion_pct','clinician_signups_mtd','reviews_submitted_mtd','reviews_total',
   'products_reviewed_total','widget_brands_live','clinicianai_brands','website_visitors_30d','demo_click_rate_30d',
   'clinicians_onboarded_mtd','brands_churned_90d','clinicianai_conversations_30d','invoices_on_time_pct',
-  'brand_demos_goal_pct','clinician_signups_goal_pct','brands_signed_mtd','signed_per_demo_pct','revenue_growth_pct'];
+  'brand_demos_goal_pct','clinician_signups_goal_pct','brands_signed_mtd','signed_per_demo_pct','revenue_growth_pct',
+  'tickets_answered_30d'];
 const PAUSED=[];
 const APPROVED=SENT.concat(PAUSED);
 ck('the keys sent, in order',W.INTRANET_METRICS.map(m=>m.key),SENT);
@@ -78,6 +79,7 @@ const FULL={
   signed:{cur:9,prior:12,asOf:'2026-12-04T14:50:00.000Z'},
   rate:{signed:53,demos:140,prevSigned:50,prevDemos:150,asOf:'2026-12-04T14:50:00.000Z'},
   revenue:{inv:106100,prevInv:100000},
+  tickets:{n:1284,asOf:'2026-12-04T15:05:50.000Z'},
 };
 const LIVE=W.intranetPayload(FULL,'2026-12-04T14:40:00.000Z');
 ck('the live payload carries only the keys being sent',LIVE.metrics.map(m=>m.key),SENT);
@@ -121,6 +123,10 @@ ck('  and with no earlier ended pilot, no delta',W.intranetPayload({active:{n:5,
 ck('zero visitors is a failed read: both website keys are "\u2014"',W.intranetPayload({web:{users:0,clicks:0}},Date.now()).metrics.filter(m=>/^(website|demo_click)/.test(m.key)).map(m=>m.value_display),['\u2014','\u2014']);
 ck('the Brand Partners ids never reach the body',/"ids"|"cos"/.test(JSON.stringify(W.intranetPayload(Object.assign({},FULL,{active:Object.assign({},FULL.active,{cos:['100']})}),Date.now()))),false);
 ck('no dollar figure anywhere in the body',/\$/.test(JSON.stringify(P)),false);
+
+ck('tickets answered: a plain count, no delta',by('tickets_answered_30d'),{key:'tickets_answered_30d',value_display:'1,284',value_numeric:1284,delta_pct:null,delta_label:null,unit:'tickets'});
+const NC=W.intranetPayload(Object.assign({},FULL,{tickets:undefined,notConnected:['tickets_answered_30d']}),Date.now());
+ck('  before Pylon is connected it is left out, so the intranet says "Coming soon", and the rest goes as ever',[NC.metrics.map(m=>m.key),contract(NC)],[SENT.filter(k=>k!=='tickets_answered_30d'),[]]);
 
 // ── 3. Nothing read: every metric still goes, as "—" ────────────────────────
 const E=W.intranetPayload({},'2026-12-04T15:00:00Z');
@@ -492,6 +498,35 @@ ck('an empty book counts nothing',W.bdBrandPartners([],RC).n,0);
   W.mbQuery=one([{DUE:0}]);
   ck('  nothing back is a failed read, not 0%',await fails(()=>W.intranetInvoices(E(),'2026-12-15')),'the invoices query failed');
   W.mbQuery=realMb;W.yesterdayET=realY;
+
+  // Tickets answered (2026-12-16), against a stand-in for Pylon.
+  const realFetch=W.fetch,TOK='pylon_api_test_only';let asked=[];
+  const pylon=(...pages)=>async(u,init)=>{asked.push({u,auth:init.headers.Authorization,body:JSON.parse(init.body)});const p=pages[Math.min(asked.length,pages.length)-1];return {ok:(p.status||200)===200,status:p.status||200,json:async()=>p.body};};
+  const tix=(...ids)=>ids.map(id=>({id,title:'Private subject',body_html:'<p>Private words</p>',requester:{email:'someone@example.test'}}));
+  const TE=()=>({PYLON_API_TOKEN:TOK,CONTENT_STORE:kvStore()});
+  const more=c=>({cursor:c,has_next_page:true});
+  W.fetch=pylon({body:{data:tix('a','b'),pagination:more('p2')}},{body:{data:tix('b','c'),pagination:{cursor:'',has_next_page:false}}});
+  const te=TE(),t0=Date.now(),tx=await W.intranetTickets(te);
+  ck('tickets: every page is read and each ticket counts once',[tx.n,asked.length,asked.map(a=>a.body.cursor||null)],[3,2,[null,'p2']]);
+  ck('  asked of Pylon\u2019s search with the token, the same filter on both pages',[asked[0].u,asked[0].auth,JSON.stringify(asked[0].body.filter)===JSON.stringify(asked[1].body.filter),asked[0].body.limit],['https://api.usepylon.com/issues/search','Bearer '+TOK,true,W.PYLON_PAGE]);
+  const [rep,cust]=asked[0].body.filter.subfilters;
+  ck('  a customer wrote in and the team\u2019s latest message is from the last 30 days',[asked[0].body.filter.operator,rep.field,rep.operator,/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(rep.value),Math.abs(t0-30*86400000-Date.parse(rep.value))<5000,cust],['and','latest_vendor_message_activity_at','time_is_after',true,true,{field:'number_of_customer_messages',operator:'greater_than',value:'0'}]);
+  ck('  only the count and its time are kept: no subject, text or address',[Object.keys(tx).sort(),/Private|example\.test/.test(JSON.stringify(tx))],[['asOf','n'],false]);
+  asked=[];const again=await W.intranetTickets(te);
+  ck('  the next push within half an hour asks nothing',[again.n,asked.length],[3,0]);
+  asked=[];W.fetch=pylon({body:{data:tix('a')}});
+  await W.intranetTickets({PYLON_API_TOKEN:'pylon_api_eu_test_only',CONTENT_STORE:kvStore()});
+  ck('  a European token goes to the European address; no pagination at all is the last page',[asked[0].u,asked.length],['https://api.eu.usepylon.com/issues/search',1]);
+  const badly=async(...pages)=>{asked=[];logs.length=0;W.fetch=pylon(...pages);const m=await fails(()=>W.intranetTickets(TE()));return [m,logs.join(' ')];};
+  let [bm,bl]=await badly({status:403,body:{errors:['No access'],code:'permission_denied'}});
+  ck('  a refused token is a failed read, logged with Pylon\u2019s reason and never the token',[bm,/Pylon answered 403: permission_denied/.test(bl),bl.includes(TOK)],['the Pylon ticket count failed',true,false]);
+  [bm,bl]=await badly({body:{data:tix('a'),pagination:more('p2')}},{status:429,body:{errors:['Slow down'],code:'rate_limited'}});
+  ck('  a later page that fails never leaves part of a count',[bm,/Pylon answered 429/.test(bl)],['the Pylon ticket count failed',true]);
+  [bm,bl]=await badly({body:{data:[]}});
+  ck('  nothing back is a failed read, not 0',[bm,/no tickets came back/.test(bl)],['the Pylon ticket count failed',true]);
+  [bm,bl]=await badly({body:{data:tix('a'),pagination:more('same')}});
+  ck('  pages that never end stop at the limit instead of sending part of the count',[bm,asked.length,/more than 20000 tickets/.test(bl)],['the Pylon ticket count failed',W.PYLON_MAX_PAGES,true]);
+  W.fetch=realFetch;
 }
 
 // ── 12. Which reads run; a paused metric's does not ────────────────────────
@@ -512,11 +547,16 @@ W.intranetOnboarded=async()=>{ran.push('onboarded');return null;};
 W.intranetChurned=async(env,cos)=>{ran.push('churned:'+cos);return null;};
 W.intranetChats=async()=>{ran.push('chats');return null;};
 W.intranetInvoices=async()=>{ran.push('invoices');return null;};
+W.intranetTickets=async()=>{ran.push('tickets');return null;};
 await realGather({});
 ck('every read runs, but nothing that counts against the Brand Partners when they did not come back',ran,['active','clinicians','widgets','demos','signups','reviews','onboarded','chats','invoices','web','book','signed','rate','revenue']);
 W.intranetActiveBrands=async()=>{ran.push('active');return {n:1,ids:['1'],cos:['100'],asOf:'x'};};ran.length=0;
 await realGather({});
 ck('  the live widget brands and the brands lost are read once they did',ran,['active','clinicians','widgets','demos','signups','reviews','widgetBrands','churned:100','onboarded','chats','invoices','web','book','signed','rate','revenue']);
+const tk=async env=>{ran.length=0;const r=await realGather(env);return [ran.includes('tickets'),r.notConnected||null,W.intranetPayload(r,Date.now()).metrics.filter(m=>m.key==='tickets_answered_30d').map(m=>m.value_display)];};
+ck('without a Pylon token the tickets are not read and the key is left out',await tk({}),[false,['tickets_answered_30d'],[]]);
+ck('  a blank one is no token',await tk({PYLON_API_TOKEN:'  '}),[false,['tickets_answered_30d'],[]]);
+ck('  with one they are read, and a failed read goes as "\u2014" like any other',await tk({PYLON_API_TOKEN:'x'}),[true,null,['\u2014']]);
 const ALL=W.INTRANET_METRICS.slice(),OFF=['brands_signed_mtd','signed_per_demo_pct','revenue_growth_pct','invoices_on_time_pct'];
 W.INTRANET_METRICS.length=0;W.INTRANET_METRICS.push(...ALL.filter(m=>!OFF.includes(m.key)));ran.length=0;
 await realGather({});

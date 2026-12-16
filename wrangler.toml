@@ -28,6 +28,7 @@ INTRANET_CLIENT_ID = "71455f8b383b6a3ec02f1c3585d81626.access"
 # WINDSOR_API_KEY
 # HUBSPOT_TOKEN
 # INTRANET_CLIENT_SECRET
+# PYLON_API_TOKEN
 
 # KV namespace for content persistence
 # Create with: npx wrangler kv namespace create CONTENT_STORE
