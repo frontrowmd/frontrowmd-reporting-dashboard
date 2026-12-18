@@ -48,8 +48,17 @@ ck('no literal month is pinned as the fallback',/BUDGET_FALLBACK = BUDGET_BY_MON
 ck('an unlisted month logs a warning',/budget: no plan for \$\{key\}/.test(src),true);
 ck('and names what to do about it',/Add the month to BUDGET_BY_MONTH/.test(src),true);
 // The newest key must resolve to the month we just added.
-ck('newest key is November',
-   [...src.slice(src.indexOf('const BUDGET_BY_MONTH')).matchAll(/'(\d{4}-\d{2})':/g)].map(m=>m[1]).sort().pop(),'2026-11');
+ck('newest key is December',
+   [...src.slice(src.indexOf('const BUDGET_BY_MONTH')).matchAll(/'(\d{4}-\d{2})':/g)].map(m=>m[1]).sort().pop(),'2026-12');
+
+// December plan, set 2026-12-18: Meta Brand = core $50,000 + skincare $30,000.
+const dec=monthBudget('2026-12');
+ck('Dec: Meta Brand / Meta Clinician / Google / LinkedIn',
+   dec&&[dec.meta,dec.clinician,dec.google,dec.linkedin],[80000,7800,10000,361]);
+ck('Dec: ChatGPT, Reddit, TikTok and YouTube are explicitly zero',
+   dec&&[dec.chatgpt,dec.reddit,dec.tiktok,dec.youtube],[0,0,0,0]);
+ck('Dec: the skincare part is listed apart (it is not summed into the roll-up)',
+   /const SKINCARE_BUDGET_BY_MONTH = \{\s*'2026-12': \{ meta: 30000 \},/.test(src),true);
 
 // November plan, set 2026-11-02.
 const nov=monthBudget('2026-11');

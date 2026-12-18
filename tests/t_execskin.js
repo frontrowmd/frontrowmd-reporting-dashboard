@@ -14,7 +14,7 @@ const W={};vm.createContext(W);
 vm.runInContext(/const CLINICIAN_CAMPAIGN_ID_NAMES = \{[\s\S]*?\n\};/.exec(src)[0]+fn(src,'resolveUtmCampaign')+';'+/const CLINICIAN_CAMPAIGN_NAMES = new Set\(\[[\s\S]*?\]\);/.exec(src)[0]
   +fn(src,'isClinicianCampaign')+';'+fn(src,'isSkincareCampaign')+';globalThis.w=isSkincareCampaign;',W);
 const C={};vm.createContext(C);
-vm.runInContext(fn(cli,'isSkincareCampaign')+';'+fn(cli,'_skinMetaView')+';globalThis.c=isSkincareCampaign;globalThis.v=_skinMetaView;',C);
+vm.runInContext("var SKINCARE_CHANNELS=['meta','tiktok'];"+fn(cli,'isSkincareCampaign')+';'+fn(cli,'_skinMetaView')+';globalThis.c=isSkincareCampaign;globalThis.v=_skinMetaView;',C);
 const NAMES={
   'S01 - TOF - Cold - Skincare & Beauty Brands - CAPI Funnel':true,
   'S01 - TOF - Cold - Skincare & Beauty Brands - OLD':true,
@@ -41,7 +41,8 @@ for(const n of Object.keys(NAMES)){
     creatives:[{name:'X',spend:300,campaignName:'S01 - TOF - 2% Lookalikes - CAPI'}],
     creativeByCampaign:{[sk]:[{name:'X',spend:100,campaignName:'S01 - TOF - Cold - Skincare & Beauty Brands - CAPI Funnel'}],[ot]:[{name:'X',spend:200}]},
     creativeByAdset:{[sk+'::a']:[1],[ot+'::b']:[2]},fatigueMap:{k:1}};
-  const o=C.v(m);
+  const o=C.v(m,'meta');
+  ck('LinkedIn is not counted for skincare: its tab is empty',C.v(m,'linkedin').campaigns.length,0);
   ck('campaigns: skincare only',o.campaigns.map(x=>x.name),['S01 - TOF - Cold - Skincare & Beauty Brands - CAPI Funnel']);
   ck('ad sets: under skincare campaigns only',o.audiences.map(x=>x.name),['A']);
   ck('creatives: the skincare campaign\u2019s own row and spend, not the merged one',o.creatives.map(x=>[x.name,x.spend]),[['X',100]]);
@@ -54,6 +55,11 @@ const PR=fn(src,'processRequest');
 ck('the segment is opt-in',/const _skin = !!\(opts && opts\.segment === 'skin'\);/.test(PR),true);
 ck('  every filter is a no-op without it',
    [/_skC = a => \(!_skin/.test(PR),/_skW = a => \(!_skin/.test(PR),/_skL = v => _skin \? null : v/.test(PR)],[true,true,true]);
+ck('skin ad rows: skincare channels only (not LinkedIn)',/SKINCARE_CHANNELS\.has\(ch\) && isSkincareCampaign/.test(PR),true);
+ck('  and the worker\u2019s channel list matches the page\u2019s',
+   [/const SKINCARE_CHANNELS = new Set\(\['meta', 'tiktok'\]\);/.test(src),/var SKINCARE_CHANNELS=\['meta','tiktok'\];/.test(cli)],[true,true]);
+ck('skin paces against the skincare budget, never the channel\u2019s whole one',
+   /c\._segment === 'skin' \? \(SKINCARE_BUDGET_BY_MONTH\[/.test(src),true);
 ck('the all-time closed-won override is skipped on skin (it would put All Brands back)',/if \(!_skin && allTimeClosedWon/.test(PR),true);
 ck('the default trend key is the one it always was',/`brand_trend_\$\{_btWin\.from\}_\$\{_btWin\.to\}_v8`/.test(PR),true);
 ck('  and skin has its own',/`trend_skin_\$\{_btWin\.from\}_\$\{_btWin\.to\}_v1`/.test(PR),true);
@@ -75,7 +81,7 @@ ck('the Revenue Outcome key carries the mode',/\+\(\(typeof _execSkin==='functio
 ck('all three requests send the segment',(cli.match(/if\(_execSkin\(\)\)b\.segment='skin';/g)||[]).length,3);
 ck('the page remembers which view S.exec.data is',/if\(AP==='exec'\)S\.exec\.dataSeg=b\.segment\|\|'';/.test(cli),true);
 ck('  and refetches when it is the other one',/if\(S\.exec\.data&&\(S\.exec\.dataSeg\|\|''\)===seg\)\{renderPage\(\);return;\}/.test(cli),true);
-ck('Skin Care drops CVR and the budget pace',[/if\(!skin\)kmh\+=_kmTile\('CVR/.test(cli),/const _kmPace=skin\?'':/.test(cli)],[true,true]);
+ck('Skin Care drops CVR, and paces only when a skincare budget is set',[/if\(!skin\)kmh\+=_kmTile\('CVR/.test(cli),/const _kmPace=\(skin&&!\(_kmBudget>0\)\)\?'':/.test(cli)],[true,true]);
 
 console.log('\n'+pass+' passed, '+fail+' failed');
 process.exit(fail?1:0);

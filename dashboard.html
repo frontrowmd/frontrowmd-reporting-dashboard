@@ -8486,16 +8486,21 @@ function isSkincareCampaign(n){n=String(n||'');if(!n||/clinician\s*targeting|der
 // that campaign's spend): the flat list merges a creative across campaigns, so
 // filtering it would carry other campaigns' spend. The full payload is never
 // changed, so re-sorts and a flip back to All Brands need no refetch.
-function _skinMetaView(m){
+// Only SKINCARE_CHANNELS count (worker; Alex 2026-12-18: not LinkedIn), so any
+// other channel's tab is empty in this view.
+var SKINCARE_CHANNELS=['meta','tiktok'];
+function _skinMetaView(m,ch){
+  var okCh=(ch==null||SKINCARE_CHANNELS.indexOf(ch)>=0);
+  var isSk=function(n){return okCh&&isSkincareCampaign(n);};
   var o=Object.assign({},m);
-  o.campaigns=(m.campaigns||[]).filter(function(c){return isSkincareCampaign(c.name);});
-  o.audiences=(m.audiences||[]).filter(function(a){return isSkincareCampaign(a.campaign);});
+  o.campaigns=(m.campaigns||[]).filter(function(c){return isSk(c.name);});
+  o.audiences=(m.audiences||[]).filter(function(a){return isSk(a.campaign);});
   var bc={},flat=[];
-  Object.keys(m.creativeByCampaign||{}).forEach(function(k){if(isSkincareCampaign(k)){bc[k]=m.creativeByCampaign[k];flat=flat.concat(bc[k]||[]);}});
+  Object.keys(m.creativeByCampaign||{}).forEach(function(k){if(isSk(k)){bc[k]=m.creativeByCampaign[k];flat=flat.concat(bc[k]||[]);}});
   o.creativeByCampaign=bc;
-  var ba={};Object.keys(m.creativeByAdset||{}).forEach(function(k){if(isSkincareCampaign(k.split('::')[0]))ba[k]=m.creativeByAdset[k];});
+  var ba={};Object.keys(m.creativeByAdset||{}).forEach(function(k){if(isSk(k.split('::')[0]))ba[k]=m.creativeByAdset[k];});
   o.creativeByAdset=ba;
-  o.creatives=m.creativeByCampaign?flat.sort(function(a,b){return (b.spend||0)-(a.spend||0);}):(m.creatives||[]).filter(function(c){return isSkincareCampaign(c.campaignName);});
+  o.creatives=m.creativeByCampaign?flat.sort(function(a,b){return (b.spend||0)-(a.spend||0);}):(m.creatives||[]).filter(function(c){return isSk(c.campaignName);});
   return o;
 }
 function _azAdsetKey(campaign,adset){return String(campaign||'').trim().toLowerCase()+'::'+String(adset||'').trim().toLowerCase();}
@@ -8729,7 +8734,7 @@ function _renderIrfanMetaTables(d, channel){
   const creTarget=creTargets[0]||null;
   let meta=d&&d.channels&&d.channels[channel];
   // Executive "Skin Care Brands": only skincare campaigns, and everything under them.
-  if(meta&&_execSkin())meta=_skinMetaView(meta);
+  if(meta&&_execSkin())meta=_skinMetaView(meta,channel);
   // Creatives inherit their ad set's target; index it before any table renders.
   _adsConvIndex(meta);
   if(!meta){const empty='<div style="padding:24px;text-align:center;color:var(--grey);font-size:12px">No '+chLabel+' data available for this window</div>';[...campTargets,...creTargets,...audTargets,...adsetTargets].forEach(el=>el.innerHTML=empty);return;}
@@ -12866,14 +12871,15 @@ function _brandKeyMetricsHTML(d,opt){
     }
   }
   const _kmSpend=em.totalSpend||0;
-  const _kmPace=skin?'':_kmPaceBar(_kmSpend,_kmBudget,win);
+  // Skin Care Brands: the worker sends the skincare budget only (Dec 2026: Meta $30,000).
+  const _kmPace=(skin&&!(_kmBudget>0))?'':_kmPaceBar(_kmSpend,_kmBudget,win);
   const _kmFoot=(cur,pv,lmv,fmt,inv)=>_irTileFooterDash(cur,pv,lmv,fmt,inv);
 
   let kmh='<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:18px 20px">';
   kmh+='<div class="dsec-h dsec-in" id="dsec-keymetrics'+sfx+'">Key Metrics</div>';
   kmh+='<div style="display:grid;grid-template-columns:repeat('+((hideCpqd?6:7)-(skin?1:0))+',minmax(0,1fr));gap:12px;margin-bottom:16px">';
   kmh+=_kmTile('Ad Spend',f$(_kmSpend),
-    (skin?'skincare campaigns only':_kmBudget>0?f$(_kmSpend)+' \u00f7 '+f$(_kmBudget)+' budget':'no budget set'),
+    (skin?(_kmBudget>0?f$(_kmSpend)+' \u00f7 '+f$(_kmBudget)+' skincare budget':'skincare campaigns \u00b7 no skincare budget set'):_kmBudget>0?f$(_kmSpend)+' \u00f7 '+f$(_kmBudget)+' budget':'no budget set'),
     _kmFoot(_kmSpend,em.pTotalSpend,em.pmTotalSpend,'$',false),_kmPace);
   // Paid acquisition, over two grid columns, sitting directly right of Ad Spend:
   // cost of a paid demo and the share of demand that did NOT come from a paid
@@ -13198,7 +13204,7 @@ function _execModeBarHTML(){
     +(m==='skin'?'<div style="font-size:11px;color:var(--grey);line-height:1.6;margin:6px 0 2px;max-width:980px">'
       +'<b style="color:var(--navy)">Skin Care Brands</b> \u00b7 demos: the booking form\u2019s Brand Product Category is '
       +'\u201cSkin & Haircare / Clean Beauty\u201d (filled since mid-November 2026, so earlier windows read low) \u00b7 '
-      +'ad spend, CPD, CPC and CTR: campaigns with \u201cskincare\u201d in the name \u00b7 signed brands and MRR: app brands with a '
+      +'ad spend, CPD, CPC and CTR: Meta (and TikTok) campaigns with \u201cskincare\u201d in the name, LinkedIn not counted, paced against the skincare budget \u00b7 signed brands and MRR: app brands with a '
       +'Skin & haircare product (the Brand Category Dashboard\u2019s rule) \u00b7 CVR is left out: site visitors cannot be split by brand category.</div>':'');
 }
 window.execSetMode=function(m){
@@ -13232,7 +13238,7 @@ function _execAdsSectionHTML(){
   var h='<div class="sec sec-card dsec" id="sec-exec-ads">'
     +'<div class="dsec-h dsec-in" id="dsec-exec-ads" data-nav="Ad Tables">Ad Tables</div>'
     +'<div class="irf-card-sub" style="margin-left:15px">'
-    +(brand?(_execSkin()?'Skincare campaigns only (name contains \u201cskincare\u201d) · pick a channel below':'Every paid channel · pick one below'):'Clinician campaigns only')
+    +(brand?(_execSkin()?'Skincare campaigns only (Meta and TikTok, name contains \u201cskincare\u201d; LinkedIn not counted) · pick a channel below':'Every paid channel · pick one below'):'Clinician campaigns only')
     +' · these tables carry their own date window</div>';
   if(brand)h+='<div class="meta-fbar" style="margin-top:12px">'+_adChannelTabsHTML(_curAdCh())+'</div>';
   h+='<div id="exec-meta-filters"></div>'
@@ -16572,7 +16578,7 @@ function renderResDataKey(el){
   ]);
 
   h+=mkSec('Budget & Pacing',[
-    ['Monthly Budgets','Calculated','BUDGET_BY_MONTH in worker.js','Nov 2026: Meta $40,000 \u00b7 Clinician $10,000 \u00b7 Google $10,000 \u00b7 LinkedIn $6,500 (total $66,500)'],
+    ['Monthly Budgets','Calculated','BUDGET_BY_MONTH in worker.js','Dec 2026: Meta $80,000 (core brands $50,000 + skincare $30,000) \u00b7 Clinician $7,800 \u00b7 Google $10,000 \u00b7 LinkedIn $361 (total $98,161)'],
     ['Pacing %','Calculated','(day_of_month / days_in_month) \u00d7 100','Expected spend progress vs actual'],
     ['Budget Consumed %','Calculated','Channel Spend \u00f7 Monthly Budget \u00d7 100','Per-channel progress bar'],
   ]);

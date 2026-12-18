@@ -300,7 +300,23 @@ const BUDGET_BY_MONTH = {
   // Reddit, ChatGPT, TikTok and YouTube are explicitly $0. As in October,
   // `clinician` is KPI-excluded, so the Brand KPI budgets see $56,500.
   '2026-11': { meta: 40000, clinician: 10000, linkedin: 6500, google: 10000, reddit: 0, chatgpt: 0, tiktok: 0, youtube: 0 },
+  // December plan, set 2026-12-18. Meta Brand $80,000 = core brands $50,000 +
+  // skincare $30,000 (both run in the brand Meta channel; the skincare part is
+  // also SKINCARE_BUDGET_BY_MONTH below), Meta Clinician $7,800, Google $10,000,
+  // LinkedIn $361. Reddit, ChatGPT, TikTok and YouTube are explicitly $0.
+  '2026-12': { meta: 80000, clinician: 7800, linkedin: 361, google: 10000, reddit: 0, chatgpt: 0, tiktok: 0, youtube: 0 },
 };
+// The skincare part of the plan, for the Executive Dashboard's Skin Care Brands
+// view (its spend is skincare campaigns only, so it paces against this, not the
+// channel's whole budget). Kept apart from BUDGET_BY_MONTH because every key
+// there is summed into the roll-up budget. Skincare spend is Meta only (Alex,
+// 2026-12-18: LinkedIn is not counted for skincare). A month not listed has no
+// skincare budget (the card then says so), never another month's.
+const SKINCARE_BUDGET_BY_MONTH = {
+  '2026-12': { meta: 30000 },
+};
+// Channels whose skincare campaigns count in the Skin Care Brands view.
+const SKINCARE_CHANNELS = new Set(['meta', 'tiktok']);
 // Pinned to a literal month, this silently paced every unlisted month against a
 // plan that kept getting older — August's $42,500 would have stood in for
 // November. Taking the newest key means a missing month inherits the most recent
@@ -8568,7 +8584,8 @@ function buildResponse(current, prior, priorMonth, isAllTime, ownerMap, windowTy
   };
 
   // ── Ad Spend ──
-  const budgets = getBudgetsForMonth(c.period.from);
+  // Skin Care Brands paces against the skincare plan only (no plan = no budget).
+  const budgets = c._segment === 'skin' ? (SKINCARE_BUDGET_BY_MONTH[String(c.period.from || '').slice(0, 7)] || {}) : getBudgetsForMonth(c.period.from);
   // Budget total also skips KPI-excluded channels, so pacing compares like with
   // like against the KPI spend total above.
   const totalBudget = Object.entries(budgets).reduce((s,[k,v]) => s + (KPI_EXCLUDED_CHANNELS.has(k) ? 0 : v), 0);
@@ -10008,11 +10025,12 @@ async function processRequest(windowType, customFrom, customTo, env, vsFrom, vsT
   // seen the raw counts. The LinkedIn demo override is account-wide, so it is
   // dropped (LinkedIn's skincare rows carry their own conversions).
   const _skC = a => (!_skin || !Array.isArray(a)) ? a : a.filter(x => isSkincareCategory(x && x.properties && x.properties.brand_product_category));
-  const _skW = a => (!_skin || !Array.isArray(a)) ? a : a.filter(r => !windsorRowChannel(r) || isSkincareCampaign(r.campaign_name));
+  const _skW = a => (!_skin || !Array.isArray(a)) ? a : a.filter(r => { const ch = windsorRowChannel(r); return !ch || (SKINCARE_CHANNELS.has(ch) && isSkincareCampaign(r.campaign_name)); });
   const _skL = v => _skin ? null : v;
   const currentData = buildPeriodData(current, _skW(cW), _skL(cLI), cG, _skC(cSch), filterActiveBrands(_skC(cPipe)), filterActiveBrands(_skC(cCW)));
   const priorData = prior ? buildPeriodData(prior, _skW(pW), _skL(pLI), pG, _skC(pSch), filterActiveBrands(_skC(pPipe)), filterActiveBrands(_skC(pCW))) : null;
   const priorMonthData = priorMonth ? buildPeriodData(priorMonth, _skW(pmW), _skL(pmLI), pmG, _skC(pmSch), filterActiveBrands(_skC(pmPipe)), filterActiveBrands(_skC(pmCW))) : null;
+  if (_skin) currentData._segment = 'skin';
   // The Revenue Outcome (MRR/ARR) vs-prior & vs-LM deltas read prior/last-month
   // closed-won MRR + count. The dedicated prior fetches run late in the handler
   // and can return empty/partial under the subrequest budget (hsSearch swallows
