@@ -234,7 +234,7 @@ ck('CAC gave up its tile to Pre-Launch %',
 // Six tiles, seven units: the split tile spans two columns.
 // Computed now: the Executive Dashboard omits CPQD, which drops a grid unit.
 ck('the grid has one column per grid unit',
-   /grid-template-columns:repeat\('\+\(hideCpqd\?6:7\)\+',minmax\(0,1fr\)\);gap:12px;margin-bottom:16px/.test(html),true);
+   /grid-template-columns:repeat\('\+\(\(hideCpqd\?6:7\)-\(skin\?1:0\)\)\+',minmax\(0,1fr\)\);gap:12px;margin-bottom:16px/.test(html),true);
 ck('laid out five across like the Irfan page',
    /grid-template-columns:repeat\(5,minmax\(0,1fr\)\);gap:12px;margin-bottom:16px/.test(html),true);
 // Ad Spend leads with spend and carries budget + pacing, like the Ad KPIs card.

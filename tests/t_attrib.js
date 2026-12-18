@@ -82,8 +82,8 @@ const _nTile=(_kmBlock.match(/kmh\+=_kmTile\(/g)||[]).length;
 const _nInline=(_kmBlock.match(/kmh\+='<div class="tile hero"/g)||[]).length;
 const _nSpan=(_kmBlock.match(/grid-column:span 2/g)||[]).length;
 // The column count is computed now, because dropping CPQD drops a grid unit.
-ck('seven grid columns, or six without CPQD',
-   /grid-template-columns:repeat\('\+\(hideCpqd\?6:7\)\+',minmax\(0,1fr\)\)/.test(_kmBlock),true);
+ck('seven grid columns, or six without CPQD (one fewer on Skin Care Brands, which drops CVR)',
+   /grid-template-columns:repeat\('\+\(\(hideCpqd\?6:7\)-\(skin\?1:0\)\)\+',minmax\(0,1fr\)\)/.test(_kmBlock),true);
 ck('six tiles in the row',[_nTile,_nInline,_nTile+_nInline],[5,1,6]);
 ck('and their grid units add up to the column count',_nTile+_nInline+_nSpan,7);
 // CPQD is the one tile the Executive Dashboard omits.

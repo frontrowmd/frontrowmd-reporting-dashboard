@@ -141,7 +141,7 @@ ck('the Brand path reuses clnTrendWindow rather than its own constant',
 ck('  so there is exactly one lookback constant',(src.match(/_TREND_DAYS = \d+/g)||[]).length,1);
 
 // ── 9. Wiring: the payload, the cache, and the fetches ────────────────────
-ck('the series is built onto currentData',/currentData\.trend = await kvCachedFetch/.test(src),true);
+ck('the series is built onto currentData',/currentData\.trend = (_skin\s*\?[\s\S]{0,120}?:\s*)?await kvCachedFetch/.test(src),true);
 ck('  with its range, so the card can state it',/currentData\.trendRange = _btWin/.test(src),true);
 // Building it is NOT shipping it. buildResponse forwards fields one by one
 // instead of spreading `current`, so a field attached to currentData and not

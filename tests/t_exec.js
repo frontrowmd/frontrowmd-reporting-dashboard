@@ -41,8 +41,8 @@ ck('  and S.irfan survives, because the ad tables are built on it',
    /S\.irfan\.metaWin/.test(cli)&&/irfan:\{win:'mtd'/.test(cli),true);
 
 // ── 3. The pill ───────────────────────────────────────────────────────────
-ck('two modes, Brand first',
-   [...cli.matchAll(/pill\('(brand|clinician)','([^']+)'/g)].map(m=>m[2]),['Brand','Clinician']);
+ck('three modes, All Brands first (Skin Care Brands since 2026-12-18)',
+   [...cli.matchAll(/pill\('(brand|skin|clinician)','([^']+)'/g)].map(m=>m[2]),['All Brands','Skin Care Brands','Clinician']);
 ck('Brand is the default',/mode:'brand'/.test(cli)&&/S\.exec&&S\.exec\.mode==='clinician'\)\?'clinician':'brand'/.test(cli),true);
 ck('it sits above the first section',
    cli.indexOf('id="exec-mode-bar"')<cli.indexOf('id="exec-km"'),true);
@@ -52,7 +52,7 @@ ck('and the sections run Key Metrics, Trend, Ad Tables',
 
 // ── 4. Nothing is copied — every section calls the owning page's builder ──
 ck('Key Metrics reuses both builders',
-   /_clnKeyMetricsHTML\(d,'-exec'\):_brandKeyMetricsHTML\(d,\{sfx:'-exec',hideCpqd:true\}\)/.test(cli),true);
+   /_clnKeyMetricsHTML\(d,'-exec'\):_brandKeyMetricsHTML\(d,\{sfx:'-exec',hideCpqd:true,skin:_execSkin\(\)\}\)/.test(cli),true);
 ck('Trend reuses both builders',
    /_clnTrendCard\(d,'-exec'\):_dashTrendCard\(d,'-exec'\)/.test(cli),true);
 ck('  and their post-render step',

@@ -974,7 +974,11 @@ function getChurnRate(){return _churnPct/100;}
 var _revOutcome=null,_roSeq=0,_roFail=null;
 // What a live result answers for: the window, and for a custom one its dates
 // too, so range B never shows range A's figures while B loads (or if it fails).
-function _roKey(win,f,t,vf,vt){return win==='custom'?[win,f||'',t||'',vf||'',vt||''].join('|'):String(win||'mtd');}
+function _roKey(win,f,t,vf,vt){return (win==='custom'?[win,f||'',t||'',vf||'',vt||''].join('|'):String(win||'mtd'))+((typeof _execSkin==='function'&&_execSkin())?'|skin':'');}
+// Executive Dashboard "Skin Care Brands" pill: the Brand view's payloads, each
+// asked for with segment 'skin' (worker: processRequest / fetchSignedBrands /
+// processRevenueOutcome). Only on the Executive page.
+function _execSkin(){return typeof AP!=='undefined'&&AP==='exec'&&!!S.exec&&S.exec.mode==='skin';}
 function _roPageKey(){var st=(typeof AP!=='undefined'&&S[AP])?S[AP]:{};return _roKey(st.win||'mtd',st.cFrom,st.cTo,st.cVsFrom,st.cVsTo);}
 // Pilot side (2026-11-12): the card has two sides instead of a pilot toggle.
 // Side 1 is the brand book EXCLUDING pilots (HubSpot deals; a pilot deal is
@@ -1227,6 +1231,7 @@ async function fdSignedBrands(win,from,to,vsFrom,vsTo,fresh){
   try{
     var b={password:PW,window:win};if(from)b.from=from;if(to)b.to=to;if(vsFrom)b.vsFrom=vsFrom;if(vsTo)b.vsTo=vsTo;
     if(fresh)b.fresh=true;   // the page's Refresh recounts instead of reading the 30-min book
+    if(_execSkin())b.segment='skin';
     var r=await fetch(API.replace('/api/data','/api/signed-brands'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
     if(!r.ok){fail();return;}var d=await r.json();if(!d||d.error||!d.current){fail();return;}
     if(my!==_sbSeq)return;
@@ -1243,6 +1248,7 @@ async function fdRevenueOutcome(win,from,to,vsFrom,vsTo,fresh){
   var fail=function(){if(my===_roSeq){_roFail=key;_roRerender();}};
   try{
     var b={password:PW,window:win};if(from)b.from=from;if(to)b.to=to;if(vsFrom)b.vsFrom=vsFrom;if(vsTo)b.vsTo=vsTo;
+    if(_execSkin())b.segment='skin';
     var r=await fetch(API.replace('/api/data','/api/revenue-outcome'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
     if(!r.ok){fail();return;}var d=await r.json();if(!d||d.error){fail();return;}
     if(my!==_roSeq)return; // a newer window/refresh superseded this fetch
@@ -1587,6 +1593,7 @@ async function fd(w,from,to,vsFrom,vsTo,fresh){
     else{const pct=Math.min(5+si*15,92);if(pf)pf.style.width=pct+'%';if(pl)pl.textContent=steps[Math.min(si,steps.length-1)];}
   },2300);
   const b={password:PW,window:w};if(from)b.from=from;if(to)b.to=to;if(vsFrom)b.vsFrom=vsFrom;if(vsTo)b.vsTo=vsTo;if(fresh)b.fresh=true;
+  if(_execSkin())b.segment='skin';
   // Hard timeout so a slow/unresponsive worker can never freeze the UI
   // (skeleton + dead tabs/Refresh) indefinitely — on timeout we abort, the
   // catch shows an error, and interaction recovers. Wide custom windows (e.g. a
@@ -1601,6 +1608,7 @@ async function fd(w,from,to,vsFrom,vsTo,fresh){
     if(mySeq!==_fdSeq){return;}
     if(r.ok&&!d.error){
       S[AP].data=d;
+      if(AP==='exec')S.exec.dataSeg=b.segment||'';
       // Which window the data on screen ACTUALLY represents — used to keep the
       // filter pills honest when a later fetch fails.
       S[AP].dataWin=w; S[AP].loadErr=null;
@@ -8469,6 +8477,27 @@ window.irfanToggleAllCampCreatives=function(){
 // scoreCreatives so behavior matches the Campaigns table.
 // Must match the worker's azAdsetKey: an ad set is campaign + name, because
 // two campaigns can hold ad sets with the same name.
+// Executive "Skin Care Brands": a campaign is skincare when its NAME says so
+// ("skincare"/"skin care"), never a clinician campaign. Same rule as the worker's
+// isSkincareCampaign, which cuts the Key Metrics' spend; keep the two in step.
+function isSkincareCampaign(n){n=String(n||'');if(!n||/clinician\s*targeting|dermatologists\s*-\s*capi/i.test(n))return false;return /skin\s*care/i.test(n);}
+// The channel's table data cut to skincare campaigns. Creatives come from the
+// per-campaign lists (each row is one creative IN one skincare campaign, with
+// that campaign's spend): the flat list merges a creative across campaigns, so
+// filtering it would carry other campaigns' spend. The full payload is never
+// changed, so re-sorts and a flip back to All Brands need no refetch.
+function _skinMetaView(m){
+  var o=Object.assign({},m);
+  o.campaigns=(m.campaigns||[]).filter(function(c){return isSkincareCampaign(c.name);});
+  o.audiences=(m.audiences||[]).filter(function(a){return isSkincareCampaign(a.campaign);});
+  var bc={},flat=[];
+  Object.keys(m.creativeByCampaign||{}).forEach(function(k){if(isSkincareCampaign(k)){bc[k]=m.creativeByCampaign[k];flat=flat.concat(bc[k]||[]);}});
+  o.creativeByCampaign=bc;
+  var ba={};Object.keys(m.creativeByAdset||{}).forEach(function(k){if(isSkincareCampaign(k.split('::')[0]))ba[k]=m.creativeByAdset[k];});
+  o.creativeByAdset=ba;
+  o.creatives=m.creativeByCampaign?flat.sort(function(a,b){return (b.spend||0)-(a.spend||0);}):(m.creatives||[]).filter(function(c){return isSkincareCampaign(c.campaignName);});
+  return o;
+}
 function _azAdsetKey(campaign,adset){return String(campaign||'').trim().toLowerCase()+'::'+String(adset||'').trim().toLowerCase();}
 function _buildAdSetTableHTML(meta,channel,_flagsByName,fatigueMap){
   const itemLabel=(channel==='google'||channel==='tiktok')?'ad group':'ad set';
@@ -8698,7 +8727,9 @@ function _renderIrfanMetaTables(d, channel){
   // First target used for back-compat in any later code that still reads campTarget/creTarget.
   const campTarget=campTargets[0]||null;
   const creTarget=creTargets[0]||null;
-  const meta=d&&d.channels&&d.channels[channel];
+  let meta=d&&d.channels&&d.channels[channel];
+  // Executive "Skin Care Brands": only skincare campaigns, and everything under them.
+  if(meta&&_execSkin())meta=_skinMetaView(meta);
   // Creatives inherit their ad set's target; index it before any table renders.
   _adsConvIndex(meta);
   if(!meta){const empty='<div style="padding:24px;text-align:center;color:var(--grey);font-size:12px">No '+chLabel+' data available for this window</div>';[...campTargets,...creTargets,...audTargets,...adsetTargets].forEach(el=>el.innerHTML=empty);return;}
@@ -12807,6 +12838,10 @@ function _kmPaceBar(spend,budget,win){
 function _brandKeyMetricsHTML(d,opt){
   opt=opt||{};
   const sfx=opt.sfx||'', hideCpqd=!!opt.hideCpqd, win=opt.win;
+  // Executive "Skin Care Brands": spend is skincare campaigns only, so there is
+  // no budget to pace against, and CVR is dropped (GA4 visitors are the whole
+  // site; they cannot be cut to skin care brands).
+  const skin=!!opt.skin;
   const M=_dashKmModel(d);
   const em=M.em,qd=M.qd,cpqd=M.cpqd,cpqdPV=M.cpqdPV,cpqdLMV=M.cpqdLMV;
   const _regC=M._regC,_preC=M._preC,_bothC=M._bothC;
@@ -12831,14 +12866,14 @@ function _brandKeyMetricsHTML(d,opt){
     }
   }
   const _kmSpend=em.totalSpend||0;
-  const _kmPace=_kmPaceBar(_kmSpend,_kmBudget,win);
+  const _kmPace=skin?'':_kmPaceBar(_kmSpend,_kmBudget,win);
   const _kmFoot=(cur,pv,lmv,fmt,inv)=>_irTileFooterDash(cur,pv,lmv,fmt,inv);
 
   let kmh='<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:18px 20px">';
   kmh+='<div class="dsec-h dsec-in" id="dsec-keymetrics'+sfx+'">Key Metrics</div>';
-  kmh+='<div style="display:grid;grid-template-columns:repeat('+(hideCpqd?6:7)+',minmax(0,1fr));gap:12px;margin-bottom:16px">';
+  kmh+='<div style="display:grid;grid-template-columns:repeat('+((hideCpqd?6:7)-(skin?1:0))+',minmax(0,1fr));gap:12px;margin-bottom:16px">';
   kmh+=_kmTile('Ad Spend',f$(_kmSpend),
-    (_kmBudget>0?f$(_kmSpend)+' \u00f7 '+f$(_kmBudget)+' budget':'no budget set'),
+    (skin?'skincare campaigns only':_kmBudget>0?f$(_kmSpend)+' \u00f7 '+f$(_kmBudget)+' budget':'no budget set'),
     _kmFoot(_kmSpend,em.pTotalSpend,em.pmTotalSpend,'$',false),_kmPace);
   // Paid acquisition, over two grid columns, sitting directly right of Ad Spend:
   // cost of a paid demo and the share of demand that did NOT come from a paid
@@ -12945,7 +12980,7 @@ function _brandKeyMetricsHTML(d,opt){
     'Share of ALL demos booked in this window that came from a pre-launch brand '
     +'\u2014 the demo\u2019s own web-traffic tier, not a name match. Same denominator as '
     +'the Demo Composition pie, so this is that pie\u2019s first slice as a number.');
-  kmh+=_kmTile('CVR \u00b7 Regular',_cvrReg!=null?_cvrReg.toFixed(2)+'%':'\u2014',
+  if(!skin)kmh+=_kmTile('CVR \u00b7 Regular',_cvrReg!=null?_cvrReg.toFixed(2)+'%':'\u2014',
     fN(_regC)+' \u00f7 '+fN(visitors)+' visitors',
     _kmFoot(_cvrReg,_cvrRegPV,_cvrRegLM,'%',false));
   kmh+='</div>';
@@ -13130,6 +13165,10 @@ function _clnKeyMetricsHTML(d,sfx,win){
 // other page); Clinician mode reads /api/clinician (S.clinician.data, the same
 // cache the Clinician page uses). Flipping the pill fetches the other side
 // lazily — the first flip costs a request, after that both are in hand.
+// Three pills since 2026-12-18: All Brands ('brand'), Skin Care Brands ('skin')
+// and Clinician. Skin Care is the Brand view on a filtered payload, so
+// _execMode() still answers 'brand' for it (every Brand-view branch applies);
+// _execSkin() tells the two apart, and S.exec.dataSeg says which one S.exec.data is.
 function _execMode(){return (S.exec&&S.exec.mode==='clinician')?'clinician':'brand';}
 function _execData(){return _execMode()==='clinician'?(S.clinician&&S.clinician.data):(S.exec&&S.exec.data);}
 function _execLoading(){return _execMode()==='clinician'?!!(S.clinician&&S.clinician._loading):!!(S.exec&&S.exec._loading);}
@@ -13137,7 +13176,7 @@ function _execLoading(){return _execMode()==='clinician'?!!(S.clinician&&S.clini
 // The pill is the page's primary control, so it is sized like one: bigger than
 // the per-section toggles below it, and set in the display face.
 function _execModeBarHTML(){
-  var m=_execMode();
+  var m=_execSkin()?'skin':_execMode();
   var pill=function(k,label,sub){
     var on=(m===k);
     return '<button onclick="execSetMode(\''+k+'\')" style="display:flex;flex-direction:column;align-items:flex-start;gap:1px;'
@@ -13149,15 +13188,24 @@ function _execModeBarHTML(){
   };
   return '<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:4px">'
     +'<div style="display:inline-flex;border:1.5px solid var(--border);border-radius:50px;overflow:hidden;box-shadow:0 1px 4px rgba(2,15,24,.06)">'
-    +pill('brand','Brand','Demos, spend & signings')
+    +pill('brand','All Brands','Demos, spend & signings')
+    +pill('skin','Skin Care Brands','Skin & haircare only')
     +pill('clinician','Clinician','Inquiries & full apps')
     +'</div>'
     +'<span style="font-size:11px;color:var(--grey)">Switches every section below</span>'
-    +'</div>';
+    +'</div>'
+    // What "skin care" means in each section, since the sources differ.
+    +(m==='skin'?'<div style="font-size:11px;color:var(--grey);line-height:1.6;margin:6px 0 2px;max-width:980px">'
+      +'<b style="color:var(--navy)">Skin Care Brands</b> \u00b7 demos: the booking form\u2019s Brand Product Category is '
+      +'\u201cSkin & Haircare / Clean Beauty\u201d (filled since mid-November 2026, so earlier windows read low) \u00b7 '
+      +'ad spend, CPD, CPC and CTR: campaigns with \u201cskincare\u201d in the name \u00b7 signed brands and MRR: app brands with a '
+      +'Skin & haircare product (the Brand Category Dashboard\u2019s rule) \u00b7 CVR is left out: site visitors cannot be split by brand category.</div>':'');
 }
 window.execSetMode=function(m){
-  if(!S.exec||_execMode()===m)return;
-  S.exec.mode=(m==='clinician')?'clinician':'brand';
+  if(!S.exec)return;
+  m=(m==='clinician'||m==='skin')?m:'brand';
+  if((S.exec.mode||'brand')===m)return;
+  S.exec.mode=m;
   // The other payload may not be fetched yet; _execEnsureData decides.
   _execEnsureData();
 };
@@ -13184,7 +13232,7 @@ function _execAdsSectionHTML(){
   var h='<div class="sec sec-card dsec" id="sec-exec-ads">'
     +'<div class="dsec-h dsec-in" id="dsec-exec-ads" data-nav="Ad Tables">Ad Tables</div>'
     +'<div class="irf-card-sub" style="margin-left:15px">'
-    +(brand?'Every paid channel · pick one below':'Clinician campaigns only')
+    +(brand?(_execSkin()?'Skincare campaigns only (name contains \u201cskincare\u201d) · pick a channel below':'Every paid channel · pick one below'):'Clinician campaigns only')
     +' · these tables carry their own date window</div>';
   if(brand)h+='<div class="meta-fbar" style="margin-top:12px">'+_adChannelTabsHTML(_curAdCh())+'</div>';
   h+='<div id="exec-meta-filters"></div>'
@@ -13205,8 +13253,13 @@ function _execEnsureData(){
     fdClinician(S.clinician.win||S.exec.win||'mtd');
     return;
   }
-  if(S.exec.data){renderPage();return;}
-  fd(S.exec.win||'mtd');
+  // All Brands and Skin Care Brands share S.exec.data; the wrong one is refetched.
+  var seg=_execSkin()?'skin':'';
+  if(S.exec.data&&(S.exec.dataSeg||'')===seg){renderPage();return;}
+  S.exec.data=null;
+  var w=S.exec.win||'mtd';
+  if(w==='custom')fd('custom',S.exec.cFrom,S.exec.cTo,S.exec.cVsFrom,S.exec.cVsTo);
+  else fd(w);
 }
 
 function renderExec(){
@@ -13218,7 +13271,7 @@ function renderExec(){
   var d=_execData();
   if(!d){
     var msg=_execLoading()
-      ? 'Loading '+(_execMode()==='clinician'?'clinician':'brand')+' data…'
+      ? 'Loading '+(_execMode()==='clinician'?'clinician':_execSkin()?'skin care brand':'brand')+' data…'
       : 'No data yet for this view.';
     if(km)km.innerHTML='<div class="sec sec-card dsec" style="padding:28px;text-align:center;color:var(--grey);font-size:12px">'+msg+'</div>';
     if(tr)tr.innerHTML=''; if(ads)ads.innerHTML=''; if(acq)acq.innerHTML='';
@@ -13241,7 +13294,7 @@ function renderExec(){
       goal:_cln?GOAL_CLINICIAN_SIGNUPS:GOAL_BRAND_REGULAR_DEMOS,
       noun:_cln?'Sign Ups':'Regular Demos',
       month:_goalMonthName(_gm&&_gm.wk),sfx:'-exec'});
-    km.innerHTML=_goal+(_cln?_clnKeyMetricsHTML(d,'-exec'):_brandKeyMetricsHTML(d,{sfx:'-exec',hideCpqd:true}));
+    km.innerHTML=_goal+(_cln?_clnKeyMetricsHTML(d,'-exec'):_brandKeyMetricsHTML(d,{sfx:'-exec',hideCpqd:true,skin:_execSkin()}));
   }
   // Only the Brand row has a post-insert step (its Revenue Outcome card is
   // emitted empty); the Clinician row is complete as built.

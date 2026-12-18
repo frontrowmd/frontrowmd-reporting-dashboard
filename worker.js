@@ -1813,7 +1813,9 @@ async function fetchScheduledContacts(token, from, to) {
     },
   ], ['createdate', 'date_demo_booked', 'email', 'website', 'company', 'average_monthly_web_traffic', 'hs_object_source_detail_1',
       // Acquisition: powers the Detailed Dashboard's "Demo Acquisition" donut.
-      'utm_source', 'utm_medium', 'utm_campaign'],
+      'utm_source', 'utm_medium', 'utm_campaign',
+      // Executive Dashboard "Skin Care Brands": the booking form's category.
+      'brand_product_category'],
      200, [{ propertyName: 'createdate', direction: 'ASCENDING' }], pagesForWindow(from, to));
 }
 
@@ -1886,7 +1888,7 @@ async function fetchPipelineDeals(token, from, to, opts = {}) {
       { propertyName: 'hs_createdate', operator: 'GTE', value: fMsET },
       { propertyName: 'hs_createdate', operator: 'LTE', value: tMsET2 },
     ]},
-  ], ['dealname','date_demo_booked','demo_given_date','demo_given__status','demo_attendance_status','demo_qualification_outcome','rescheduled_meeting_date','disqualification_reason','dealstage','amount','closedate','createdate','hs_createdate','hubspot_owner_id','utm_source','utm_medium','utm_campaign','utm_content','brand_status','average_monthly_web_traffic__cloned_'], limit, sorts, maxPages);
+  ], ['dealname','date_demo_booked','demo_given_date','demo_given__status','demo_attendance_status','demo_qualification_outcome','rescheduled_meeting_date','disqualification_reason','dealstage','amount','closedate','createdate','hs_createdate','hubspot_owner_id','utm_source','utm_medium','utm_campaign','utm_content','brand_status','average_monthly_web_traffic__cloned_','brand_product_category'], limit, sorts, maxPages);
   const out = [...new Map(deals.map(d => [d.id, d])).values()]; // dedup
   if (deals.partial) out.partial = true;
   return out;
@@ -2025,7 +2027,7 @@ async function fetchClosedWonDeals(token, from, to) {
       { propertyName: 'closedate', operator: 'GTE', value: String(toMsET(from)) },
       { propertyName: 'closedate', operator: 'LTE', value: String(toMsET(to, true)) },
     ],
-  }], ['amount','closedate','hs_createdate','utm_source','utm_medium','utm_campaign','utm_content','hubspot_owner_id','brand_status','average_monthly_web_traffic__cloned_','average_monthly_web_traffic',
+  }], ['amount','closedate','hs_createdate','utm_source','utm_medium','utm_campaign','utm_content','hubspot_owner_id','brand_status','average_monthly_web_traffic__cloned_','average_monthly_web_traffic','brand_product_category',
         // Pilot brands: Revenue Outcome. The app decides (markAppPilots, which
         // also matches on dealname); this field is the fallback.
         'pilot_waitlist_status', 'dealname'],
@@ -3617,6 +3619,37 @@ const SKINCARE_CONCERN = 'Skin & haircare';
 function isSkincareCategory(v) {
   return String(v || '').split(';').some(x => /^skin\s*&\s*hair\s*care\b/i.test(x.trim()));
 }
+// Executive Dashboard "Skin Care Brands" (Alex, 2026-12-18): ad spend counts only
+// campaigns whose NAME targets skincare (Meta "S01 - TOF - Cold - Skincare &
+// Beauty Brands - ...", LinkedIn "S01 | Skincare Interests | Video", TikTok
+// "Audience Expansion: Skincare & Beauty"). The word "skincare" is required:
+// "beauty" or "hair" alone is ambiguous, and a clinician campaign (the
+// Dermatologists one) is never a brand skincare campaign. dashboard.html keeps
+// the same rule for the Ad Tables (isSkincareCampaign there; keep in step).
+function isSkincareCampaign(name) {
+  const n = String(name || '');
+  if (!n || isClinicianCampaign(n)) return false;
+  return /skin\s*care/i.test(n);
+}
+// App brand ids that count as skin care brands: any product tagged with the
+// Skin & haircare health concern (the Brand Category Dashboard's rule), demo
+// brands out. Discarded brands and products are KEPT: a brand that churned, or
+// retired its skincare product, still signed as a skin care brand. Nightly data,
+// so cached 6h; kvCachedFetchNE never caches an empty set and serves the last
+// good one on a failure. An EMPTY result means "could not tell": callers must
+// fail the skin view rather than show unfiltered (All Brands) figures.
+async function fetchSkinBrandIds(env) {
+  const rows = await kvCachedFetchNE(env, 'skin_brand_ids_v1', 6 * 3600, async () => {
+    const r = await mbQuery(env, `WITH ${sknSkCte(SKN_CATEGORIES.skin)}
+SELECT DISTINCT p.HEALTH_BRAND_ID::VARCHAR BID FROM sk
+  JOIN STAGING.STG_PRODUCTS p ON p.ID = sk.pid
+  JOIN STAGING.STG_BRANDS b ON b.ID = p.HEALTH_BRAND_ID
+  WHERE COALESCE(b.DEMO, FALSE) = FALSE`);
+    return (r || []).map(x => String(x.BID)).filter(Boolean);
+  });
+  if (!rows || !rows.length) throw new Error('skin care brand list unavailable (Metabase)');
+  return new Set(rows);
+}
 const SKINCARE_DEAL_PROPS = ['dealname', 'dealstage', 'pipeline', 'createdate', 'closedate', 'brand_product_category',
   'hs_v2_date_entered_appointmentscheduled', 'hs_v2_date_entered_1084214349', 'hs_v2_date_entered_closedwon',
   // Webinar stamps: a webinar deal never booked a demo, so it must not fall
@@ -4966,9 +4999,13 @@ async function fetchGrowthSigned(env, fresh, cacheOnly) {
 // window and last month, from the same windows /api/revenue-outcome uses.
 async function fetchSignedBrands(env, body) {
   const w = computeWindows(body.window || 'mtd', body.from || null, body.to || null, body.vsFrom || null, body.vsTo || null);
+  // Executive "Skin Care Brands": only app brands with a Skin & haircare product.
+  // A missing list throws (the route's 502), never an unfiltered card.
+  const skin = body.segment === 'skin' ? await fetchSkinBrandIds(env) : null;
   const book = await fetchSignBook(env, body.fresh === true);
-  const at = x => (x && x.from && x.to) ? Object.assign({ from: x.from, to: x.to }, signBookCount(book.rows, x.from, x.to)) : null;
-  return Object.assign({ current: at(w.current), prior: at(w.prior), priorMonth: at(w.priorMonth) }, signBookMeta(book));
+  const rows = skin ? book.rows.filter(r => r.id && skin.has(String(r.id))) : book.rows;
+  const at = x => (x && x.from && x.to) ? Object.assign({ from: x.from, to: x.to }, signBookCount(rows, x.from, x.to)) : null;
+  return Object.assign({ current: at(w.current), prior: at(w.prior), priorMonth: at(w.priorMonth) }, signBookMeta(book), skin ? { segment: 'skin' } : {});
 }
 
 // ── BD Tracker: the app brand book via Metabase (/api/bd-app) ────────────────
@@ -9469,7 +9506,7 @@ async function roPilotFees(env, rows, wins) {
     return recurlyAddOnNet(ls.filter(l => (etDayKeyOf(l.created_at) || '') >= wins[k].from)).net;
   };
 }
-async function fetchRoPilots(env, wins) {
+async function fetchRoPilots(env, wins, ids) {
   let liveError = '', rows = null, source = 'live';
   if (env && env.GRAFANA_TOKEN) {
     try {
@@ -9487,6 +9524,8 @@ async function fetchRoPilots(env, wins) {
     rows = await mbQuery(env, q);
     source = 'nightly';
   }
+  // Skin Care Brands: only those app brands (before the Recurly fee reads).
+  if (ids) rows = (rows || []).filter(r => ids.has(String(r.BID)));
   let netOf = null, feesError = '';
   try { netOf = await roPilotFees(env, rows, wins); }
   catch (e) { feesError = _rcScrub(env, (e && e.message) || e); console.error('Revenue Outcome pilot fees: Recurly failed:', feesError); }
@@ -9502,11 +9541,14 @@ async function fetchRoPilots(env, wins) {
 // are always accurate, independent of the heavy (and cached) /api/data fetch
 // chain whose late prior fetches get starved by the per-invocation subrequest
 // budget. Three small same-filter closed-won fetches; nothing cached.
-async function processRevenueOutcome(env, windowType, customFrom, customTo, vsFrom, vsTo) {
+async function processRevenueOutcome(env, windowType, customFrom, customTo, vsFrom, vsTo, segment) {
   const hsToken = env.HUBSPOT_TOKEN;
   const { current, prior, priorMonth } = computeWindows(windowType, customFrom, customTo, vsFrom, vsTo);
+  const skin = segment === 'skin';
   // The pilot side never takes the brand side down with it: a failure is {error}.
-  const pilotsP = fetchRoPilots(env, { current, prior, priorMonth })
+  // Skin Care Brands with no brand list is an error too, never unfiltered.
+  const pilotsP = (skin ? fetchSkinBrandIds(env) : Promise.resolve(null))
+    .then(ids => fetchRoPilots(env, { current, prior, priorMonth }, ids))
     .catch(e => ({ error: 'Pilot figures unavailable', detail: String((e && e.message) || e).slice(0, 200) }));
   // hsSearch hands back whatever it had (often nothing) when HubSpot refuses a
   // page, so a refused read looked like a month with no deals and put $0 on the
@@ -9534,21 +9576,29 @@ async function processRevenueOutcome(env, windowType, customFrom, customTo, vsFr
     return { mrr: m, count: a.length, pilotMrr: pm, pilotCount: pc };
   };
   const hsFailed = HS_ERR.n > _hsErr0;
+  // Skin Care Brands: the HubSpot totals (not shown on the card, which reads the
+  // sign book) cut to the deal's booking-form category.
+  const _skD = (deals) => (skin && deals) ? deals.filter(d => isSkincareCategory(d.properties && d.properties.brand_product_category)) : deals;
   const pilotRule = hsFailed ? null : await markAppPilots(env, hsToken, [cCW, pCW, pmCW]);
   if (hsFailed) console.error('revenue-outcome: HubSpot refused a closed-won read; brand side left to the cached figures');
   return {
-    current: hsFailed ? null : tot(cCW), prior: hsFailed ? null : tot(pCW), priorMonth: hsFailed ? null : tot(pmCW),
+    current: hsFailed ? null : tot(_skD(cCW)), prior: hsFailed ? null : tot(_skD(pCW)), priorMonth: hsFailed ? null : tot(_skD(pmCW)),
     hsError: hsFailed || undefined,
     // 'app' when markAppPilots classified the deals, else 'hubspot' (the field).
     pilotRule: pilotRule ? (pilotRule.ok ? 'app' : 'hubspot') : undefined,
     pilots: await pilotsP,
     period: current, priorPeriod: prior, priorMonthPeriod: priorMonth,
+    segment: skin ? 'skin' : undefined,
     generatedAt: new Date().toISOString(),
   };
 }
 
-async function processRequest(windowType, customFrom, customTo, env, vsFrom, vsTo) {
+async function processRequest(windowType, customFrom, customTo, env, vsFrom, vsTo, opts) {
   const apiKey = env.WINDSOR_API_KEY, hsToken = env.HUBSPOT_TOKEN;
+  // Executive Dashboard "Skin Care Brands" (segment 'skin'): every period's
+  // contacts and deals cut to the booking form's Skin & Haircare category, and
+  // ad rows to skincare campaigns. The default path is untouched.
+  const _skin = !!(opts && opts.segment === 'skin');
   const { current, prior, priorMonth } = computeWindows(windowType, customFrom, customTo, vsFrom, vsTo);
   const isAllTime = windowType === 'allTime';
   const yd = todayET();
@@ -9746,9 +9796,9 @@ async function processRequest(windowType, customFrom, customTo, env, vsFrom, vsT
     // keeps vs-prior / vs-LM deltas reliable even when live HubSpot calls get
     // rate-limited/starved (which was zeroing them out), and cuts load.
     const _pmK = priorMonth.from + '_' + priorMonth.to;
-    pmSch = await kvCachedFetchNE(env, 'pm_sch_' + _pmK, 3600, () => fetchScheduledContacts(hsToken, priorMonth.from, priorMonth.to));
-    pmPipe = await kvCachedFetchNE(env, 'pm_pipe_' + _pmK, 3600, () => fetchPipelineDeals(hsToken, priorMonth.from, priorMonth.to));
-    pmCW = await kvCachedFetchNE(env, 'pm_cw_' + _pmK, 3600, () => fetchClosedWonDeals(hsToken, priorMonth.from, priorMonth.to));
+    pmSch = await kvCachedFetchNE(env, 'pm_sch_v2_' + _pmK, 3600, () => fetchScheduledContacts(hsToken, priorMonth.from, priorMonth.to));
+    pmPipe = await kvCachedFetchNE(env, 'pm_pipe_v2_' + _pmK, 3600, () => fetchPipelineDeals(hsToken, priorMonth.from, priorMonth.to));
+    pmCW = await kvCachedFetchNE(env, 'pm_cw_v2_' + _pmK, 3600, () => fetchClosedWonDeals(hsToken, priorMonth.from, priorMonth.to));
   }
 
   // For MTD: prior = April 1..(today-of-month) and priorMonth = April 1..30.
@@ -9808,9 +9858,9 @@ async function processRequest(windowType, customFrom, customTo, env, vsFrom, vsT
     // Disjoint prior window (7d / lastMonth / custom) — also a stable past
     // period, so cache it (non-empty only) for reliable deltas.
     const _pK = prior.from + '_' + prior.to;
-    pSch = await kvCachedFetchNE(env, 'p_sch_' + _pK, 3600, () => fetchScheduledContacts(hsToken, prior.from, prior.to));
-    pPipe = await kvCachedFetchNE(env, 'p_pipe_' + _pK, 3600, () => fetchPipelineDeals(hsToken, prior.from, prior.to));
-    pCW = await kvCachedFetchNE(env, 'p_cw_' + _pK, 3600, () => fetchClosedWonDeals(hsToken, prior.from, prior.to));
+    pSch = await kvCachedFetchNE(env, 'p_sch_v2_' + _pK, 3600, () => fetchScheduledContacts(hsToken, prior.from, prior.to));
+    pPipe = await kvCachedFetchNE(env, 'p_pipe_v2_' + _pK, 3600, () => fetchPipelineDeals(hsToken, prior.from, prior.to));
+    pCW = await kvCachedFetchNE(env, 'p_cw_v2_' + _pK, 3600, () => fetchClosedWonDeals(hsToken, prior.from, prior.to));
   }
 
   // ── DQ enrichment (contacts + companies) — moved AFTER the prior/priorMonth
@@ -9954,9 +10004,15 @@ async function processRequest(windowType, customFrom, customTo, env, vsFrom, vsT
   // Pilot deals by the app's rule before the closed-won totals are taken (the
   // Revenue Outcome card's first paint reads their pilot share).
   await markAppPilots(env, hsToken, [cCW, pCW, pmCW]);
-  const currentData = buildPeriodData(current, cW, cLI, cG, cSch, filterActiveBrands(cPipe), filterActiveBrands(cCW));
-  const priorData = prior ? buildPeriodData(prior, pW, pLI, pG, pSch, filterActiveBrands(pPipe), filterActiveBrands(pCW)) : null;
-  const priorMonthData = priorMonth ? buildPeriodData(priorMonth, pmW, pmLI, pmG, pmSch, filterActiveBrands(pmPipe), filterActiveBrands(pmCW)) : null;
+  // Skin Care Brands: filtered here, after the fetch health checks above have
+  // seen the raw counts. The LinkedIn demo override is account-wide, so it is
+  // dropped (LinkedIn's skincare rows carry their own conversions).
+  const _skC = a => (!_skin || !Array.isArray(a)) ? a : a.filter(x => isSkincareCategory(x && x.properties && x.properties.brand_product_category));
+  const _skW = a => (!_skin || !Array.isArray(a)) ? a : a.filter(r => !windsorRowChannel(r) || isSkincareCampaign(r.campaign_name));
+  const _skL = v => _skin ? null : v;
+  const currentData = buildPeriodData(current, _skW(cW), _skL(cLI), cG, _skC(cSch), filterActiveBrands(_skC(cPipe)), filterActiveBrands(_skC(cCW)));
+  const priorData = prior ? buildPeriodData(prior, _skW(pW), _skL(pLI), pG, _skC(pSch), filterActiveBrands(_skC(pPipe)), filterActiveBrands(_skC(pCW))) : null;
+  const priorMonthData = priorMonth ? buildPeriodData(priorMonth, _skW(pmW), _skL(pmLI), pmG, _skC(pmSch), filterActiveBrands(_skC(pmPipe)), filterActiveBrands(_skC(pmCW))) : null;
   // The Revenue Outcome (MRR/ARR) vs-prior & vs-LM deltas read prior/last-month
   // closed-won MRR + count. The dedicated prior fetches run late in the handler
   // and can return empty/partial under the subrequest budget (hsSearch swallows
@@ -9967,7 +10023,7 @@ async function processRequest(windowType, customFrom, customTo, env, vsFrom, vsT
   // settled so the ≤15-min-cached set is exact for them. Only mrr + count are
   // overridden — byRep / byChannel (Channel Performance attribution) are left as
   // the dedicated fetch produced them. Current stays on its own fresh fetch.
-  if (allTimeClosedWon && allTimeClosedWon.length) {
+  if (!_skin && allTimeClosedWon && allTimeClosedWon.length) {
     const _activeAll = filterActiveBrands(allTimeClosedWon);
     const _cwWin = (from, to) => { const lo=toMsET(from), hi=toMsET(to,true); return _activeAll.filter(dd=>{ const ms=isoMs(dd.properties&&dd.properties.closedate); return !isNaN(ms)&&ms>=lo&&ms<=hi; }); };
     const _cwSum = (arr) => arr.reduce((s,dd)=>s+(parseFloat(dd.properties&&dd.properties.amount)||0),0);
@@ -10030,8 +10086,11 @@ async function processRequest(windowType, customFrom, customTo, env, vsFrom, vsT
     const _btWin = clnTrendWindow(fmt(yd));
     currentData.trendRange = _btWin;
     try {
-      currentData.trend = await kvCachedFetch(env, `brand_trend_${_btWin.from}_${_btWin.to}_v8`, 1800,
-        async () => {
+      // Skin Care Brands builds its own series under its own key (the default
+      // one is never touched): contacts by booking-form category, skincare
+      // campaigns only, and Sign Ups = signed deals of skin care APP brands
+      // (the sign book's deals for fetchSkinBrandIds, as Revenue Outcome counts).
+      const _btBuild = async () => {
           // HubSpot FIRST, and only then the ad fetch. Kicked off the other way
           // round, the trend's own Windsor chunker can spend the subrequest
           // pool before the single HubSpot search runs — and hsSearch returns
@@ -10062,10 +10121,19 @@ async function processRequest(windowType, customFrom, customTo, env, vsFrom, vsT
             throw new Error('brand trend: HubSpot refused — not caching');
           }
           if (!_sch.length) console.warn('brand trend: 0 contacts with no HubSpot error — caching a real zero');
-          const t = buildBrandTrend(_sch, _w, _btWin.from, _btWin.to, _signed);
+          let t;
+          if (_skin) {
+            const [_ids, _book] = await Promise.all([fetchSkinBrandIds(env), fetchSignBook(env, false, true)]);
+            const _skDeals = new Set();
+            for (const r of (_book.rows || [])) if (r.id && _ids.has(String(r.id))) (r.k || []).forEach(k => _skDeals.add(String(k)));
+            t = buildBrandTrend(_skC(_sch), _skW(_w), _btWin.from, _btWin.to, _signed.filter(dd => _skDeals.has(String(dd.id))));
+          } else t = buildBrandTrend(_sch, _w, _btWin.from, _btWin.to, _signed);
           console.log(`brand trend: ${_sch.length} contacts, ${_w.length} ad rows -> ${t.day.length}d/${t.week.length}w/${t.month.length}m`);
           return t;
-        }, null);
+        };
+      currentData.trend = _skin
+        ? await kvCachedFetch(env, `trend_skin_${_btWin.from}_${_btWin.to}_v1`, 1800, _btBuild, null)
+        : await kvCachedFetch(env, `brand_trend_${_btWin.from}_${_btWin.to}_v8`, 1800, _btBuild, null);
     } catch (e) { console.error('brand trend failed:', e && e.message); currentData.trend = null; }
   }
 
@@ -10168,6 +10236,7 @@ async function processRequest(windowType, customFrom, customTo, env, vsFrom, vsT
 
   const resp = buildResponse(currentData, priorData, priorMonthData, isAllTime, ownerMap, windowType);
   resp.brandStageFunnel = _bsf;
+  if (_skin) resp.segment = 'skin';
   // Clinician channel "won" is Fully Onboarded, not closed-won — see
   // fetchClinicianOnboardedCount. Applied after the build so nothing else in the
   // response shape has to know about it.
@@ -15402,7 +15471,10 @@ export default {
       // deploy-independent, so a new build would keep serving the previous
       // build's cached payload until the TTL lapsed — which reads as "I
       // deployed/refreshed but the data didn't change".
-      const _ck = 'apidata_resp_' + API_CACHE_VER + '_' + _win + '_' + (body.from||'') + '_' + (body.to||'') + '_' + (body.vsFrom||'') + '_' + (body.vsTo||'');
+      // Executive Dashboard "Skin Care Brands": its own cache entry; the default
+      // key (no segment) is unchanged.
+      const _seg = body.segment === 'skin' ? 'skin' : '';
+      const _ck = 'apidata_resp_' + API_CACHE_VER + '_' + _win + '_' + (body.from||'') + '_' + (body.to||'') + '_' + (body.vsFrom||'') + '_' + (body.vsTo||'') + (_seg ? '_' + _seg : '');
       if (!body.fresh && env.CONTENT_STORE) {
         try {
           kvOp();
@@ -15411,7 +15483,7 @@ export default {
         } catch(e) { /* fall through to live compute */ }
       }
       try {
-        const result = await processRequest(_win, body.from||null, body.to||null, env, body.vsFrom||null, body.vsTo||null);
+        const result = await processRequest(_win, body.from||null, body.to||null, env, body.vsFrom||null, body.vsTo||null, { segment: _seg });
         // Only cache COMPLETE responses. A transient partial fetch (subrequest
         // budget / HubSpot rate limit) yields blank current metrics (True CPD)
         // and/or missing prior data; caching that would persist blank cards and
@@ -15453,7 +15525,7 @@ export default {
       try { body = await request.json(); } catch { return jr({ error: 'Invalid JSON' }, 400); }
       if (!(await authed())) return jr({ error: 'Unauthorized' }, 401);
       try {
-        const result = await processRevenueOutcome(env, body.window||'mtd', body.from||null, body.to||null, body.vsFrom||null, body.vsTo||null);
+        const result = await processRevenueOutcome(env, body.window||'mtd', body.from||null, body.to||null, body.vsFrom||null, body.vsTo||null, body.segment === 'skin' ? 'skin' : '');
         return jr(result);
       } catch(err) { console.error('revenue-outcome error:', err); return jr({ error: 'Internal error', detail: (err && (err.message || String(err))) || 'unknown' }, 500); }
     }
