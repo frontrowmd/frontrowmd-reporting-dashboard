@@ -6013,7 +6013,7 @@ function _azWinIsLive(win){
     }
     return true;   // unknown range → assume live rather than risk serving stale
   }
-  return true;     // 7d / mtd / ytd / allTime all run through today
+  return true;     // mtd / ytd / allTime run through today; 7d ends yesterday, whose late conversions still land
 }
 function _azCachePut(key,data,when){
   if(!S.irfan.analyzerCache)S.irfan.analyzerCache={};

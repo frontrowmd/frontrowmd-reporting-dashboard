@@ -80,10 +80,11 @@ ck('custom is labelled Custom Range',W('custom','2026-05-01','2026-05-10').curre
 // ---------------------------------------------------------------------------
 // Per-window arithmetic, with "today" held fixed
 // ---------------------------------------------------------------------------
-ck('7d is 7 days ending today, with the 7 days before it as prior',
-   W('7d'),{current:{from:'2026-09-30',to:'2026-10-06',label:'Last 7 Days'},
-            prior:{from:'2026-09-23',to:'2026-09-29'},
-            priorMonth:{from:'2026-08-30',to:'2026-09-05'}});
+// Since 2026-12-22: the previous 7 FULL days, today excluded (Meta's "Last 7 days").
+ck('7d is the 7 full days ending yesterday, with the 7 days before it as prior',
+   W('7d'),{current:{from:'2026-09-29',to:'2026-10-05',label:'Last 7 Days'},
+            prior:{from:'2026-09-22',to:'2026-09-28'},
+            priorMonth:{from:'2026-08-29',to:'2026-09-04'}});
 // 7d's priorMonth is the SAME 7 days a month back, not the whole prior month —
 // that is what the client's "Same time last mo" label promises.
 ck('7d priorMonth is 7 days, not a whole month',span(W('7d').priorMonth),7);
@@ -126,12 +127,12 @@ ck('and its prior is the November before that',W('lastMonth').prior,{from:'2025-
 ck('ytd priorMonth in January is last December',W('ytd').priorMonth,{from:'2025-12-01',to:'2025-12-31'});
 ck('ytd in January is a one-fortnight window, not a whole year',
    W('ytd').current,{from:'2026-01-01',to:'2026-01-15',label:'Year to Date'});
-ck('7d spanning New Year reaches back into the old year',W('7d').priorMonth,{from:'2025-12-09',to:'2025-12-15'});
+ck('7d spanning New Year reaches back into the old year',W('7d').priorMonth,{from:'2025-12-08',to:'2025-12-14'});
 
 // A 7d window starting on the 31st has no 31st in the prior month; Date.UTC
 // normalises the overflow forward. The window stays VALID (7 contiguous days) —
 // that is the property that matters, and it is what this guards.
-ctx.setToday('2026-04-06');
+ctx.setToday('2026-04-07');   // the window starts on Mar 31 (it ends yesterday)
 ck('a 7d priorMonth that overflows a short month is still a valid 7 days',
    [span(W('7d').priorMonth),W('7d').priorMonth.from<=W('7d').priorMonth.to],[7,true]);
 

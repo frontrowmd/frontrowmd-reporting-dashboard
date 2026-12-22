@@ -816,8 +816,11 @@ function computeWindows(windowType, customFrom, customTo, vsFrom, vsTo) {
 
   switch (windowType) {
     case '7d': {
-      const f = new Date(yd); f.setUTCDate(f.getUTCDate()-6);
-      current = { from: fmt(f), to: fmt(yd), label: 'Last 7 Days' };
+      // The previous 7 FULL days, today excluded (Alex, 2026-12-22), so it is the
+      // same week Meta Ads Manager's "Last 7 days" shows.
+      const t = new Date(yd); t.setUTCDate(t.getUTCDate()-1);
+      const f = new Date(t); f.setUTCDate(f.getUTCDate()-6);
+      current = { from: fmt(f), to: fmt(t), label: 'Last 7 Days' };
       const pT = new Date(f); pT.setUTCDate(pT.getUTCDate()-1);
       const pF = new Date(pT); pF.setUTCDate(pF.getUTCDate()-6);
       prior = { from: fmt(pF), to: fmt(pT) };
@@ -877,7 +880,7 @@ function computeWindows(windowType, customFrom, customTo, vsFrom, vsTo) {
     priorMonth = { from: fmt(pmF), to: fmt(pmT) };
   } else if (windowType === '7d') {
     // Same 7-day window one month ago
-    const curF = new Date(yd); curF.setUTCDate(curF.getUTCDate()-6);
+    const curF = new Date(yd); curF.setUTCDate(curF.getUTCDate()-7);
     const smF = new Date(Date.UTC(curF.getUTCFullYear(), curF.getUTCMonth()-1, curF.getUTCDate()));
     const smT = new Date(smF); smT.setUTCDate(smT.getUTCDate()+6);
     priorMonth = { from: fmt(smF), to: fmt(smT) };
