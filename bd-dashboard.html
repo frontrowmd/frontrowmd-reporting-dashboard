@@ -3457,8 +3457,7 @@ function _bdS2WhoBilled(brands,mo,cur,join){
       var p=(b.pilotHist||[]).filter(function(x){return x.from<=mo.end&&(!x.to||x.to>mo.end);});
       if(p.length)row('pil',p[p.length-1].price,'In a paid pilot',p[p.length-1].from);
     }
-    if(!b.discardedAt&&_baStatusOf(b).d==='Onboarding'&&(cur||(b.onboardingFrom&&b.onboardingFrom<=mo.end)))
-      row('onb',b.onboardingExpected,'Onboarding (not activated)',b.onboardingFrom||'');
+    // Onboarding sign-ups are left out, as on the charts (Alex, 2026-12-23).
   });
   return out;
 }
@@ -4334,7 +4333,7 @@ function renderBD(){
         +_gx.none+' with no live Recurly subscription yet';
       _rcGap=_rcSplit+', which add $0 here. The Brand Dashboard\u2019s Revenue Outcome MRR uses HubSpot deal amounts instead, so it reads higher until those brands bill.';
       _rcGapN=_rcSplit+', which are not counted here until they have one. The Brand Dashboard\u2019s Revenue Outcome counts every brand that signed in the range.';
-      _rcGapF=_rcSplit+', which add $0 here (onboarding sign-ups add their expected MRR). The Brand Dashboard\u2019s Revenue Outcome Total MRR uses HubSpot deal amounts instead.';
+      _rcGapF=_rcSplit+', which add $0 here. The Brand Dashboard\u2019s Revenue Outcome Total MRR uses HubSpot deal amounts instead.';
     }
     var _tipPre=function(note,rest){return note?note+(rest?' '+rest:''):rest;};
     if(_r){
@@ -4378,12 +4377,14 @@ function renderBD(){
     var _post=_pp?_pp.expected:(_ps?_ps.post:null),_postN=_pp?_pp.expectedBrands:(_ps?_ps.n:0);
     // Plus the Onboarding part of Expected MRR (Alex, 2026-11-16): app sign-ups
     // waiting to activate, whose Status is Not billing yet / Onboarding.
+    // Onboarding sign-ups are NOT in Future MRR since 2026-12-23 (Alex): only
+    // the book plus pilots rolling over. _onb is kept for the notes that name them.
     var _onb=_bdOnbOf(_sb);
-    var _fut=_ps&&_post!=null?_mrr+_post+_onb.mrr:null;
+    var _fut=_ps&&_post!=null?_mrr+_post:null;
     var _futSrc=_r?_chips(['recurly','app'],_appLive):'';
-    h+=_kt('bd-dark bd-fut','Future ARR',_ps?f$(_fut*12):'\u2014','','Future MRR × 12',_tipPre(_rcGapF,'Future MRR × 12: the book if every paid pilot rolls over at its post-pilot price and every onboarding sign-up starts billing.'),_futSrc);
-    h+=_kt('bd-dark bd-fut','Future MRR',_ps?f$(_fut):'\u2014',_ps?'MRR + '+_postN+' pilots + '+_onb.n+' onboarding':'pilot figures unavailable','If pilots roll over and sign-ups activate',
-      _tipPre(_rcGapF,'')+(_rcGapF?' ':'')+'Current MRR ('+f$(_mrr)+') + Post-Pilot MRR ('+f$(_post||0)+': each paid pilot\u2019s expected MRR once billing starts \u2014 price override, else the pilot price for its package and tier; awaiting-deposit pilots left out) + Onboarding ('+f$(_onb.mrr)+': the expected MRR of '+_onb.n+' app sign-ups waiting to activate \u2014 the subscription\u2019s display price, a custom multi-month plan\u2019s divided by its term).',_futSrc);
+    h+=_kt('bd-dark bd-fut','Future ARR',_ps?f$(_fut*12):'\u2014','','Future MRR × 12',_tipPre(_rcGapF,'Future MRR × 12: the book if every paid pilot rolls over at its post-pilot price. Onboarding sign-ups are not counted.'),_futSrc);
+    h+=_kt('bd-dark bd-fut','Future MRR',_ps?f$(_fut):'\u2014',_ps?'MRR + '+_postN+' pilots':'pilot figures unavailable','If pilots roll over',
+      _tipPre(_rcGapF,'')+(_rcGapF?' ':'')+'Current MRR ('+f$(_mrr)+') + Post-Pilot MRR ('+f$(_post||0)+': each paid pilot\u2019s expected MRR once billing starts \u2014 price override, else the pilot price for its package and tier; awaiting-deposit pilots left out). Onboarding sign-ups are not counted'+(_onb.n?' ('+_onb.n+' waiting to activate, '+f$(_onb.mrr)+' expected)':'')+'.',_futSrc);
     h+='</div>';
     if(!_ps){
       h+='<div class="bd-app-band err" role="alert" style="margin-top:12px"><strong>Pilot figures unavailable.</strong> <span>'
@@ -4430,7 +4431,8 @@ function renderBD(){
     // + Pilot Brands, Signed MRR = Current MRR + Post-Pilot MRR. No HubSpot deal
     // amounts. (Which brands are IN the range still follows the filter's own
     // signing-date rule, shown in the note under the presets.)
-    if(_sumOn&&_ps){
+    // Shown with no range too (Alex, 2026-12-23): then it is every brand.
+    if(_ps){
       var _sgA=_r?_r.total:_s.total,_sgAm=_mrr||0;
       var _sgP=_ps.n,_sgPm=_post!=null?_post:0;
       var _sgN=_sgA+_sgP,_sgM=_sgAm+_sgPm;
@@ -4440,16 +4442,17 @@ function renderBD(){
           +(sub?'<div class="bd-tsub">'+sub+'</div>':'')+'<div class="tdef">'+def+'</div>'+src+'</div>';
       };
       var _sgSrc=_r?_chips(['recurly','app'],_appLive):_chips(['app'],_appLive),_brW=_sgA===1?' active':' active',_plW=_sgP===1?' pilot':' pilots';
-      var _sgOnb=_onb.n?' '+_onb.n+' onboarding sign-up'+(_onb.n===1?'':'s')+' in the range (no live subscription yet) are not counted; they are in Future MRR.':'';
-      h+='<div class="bd-pil-grp bd-sgn-grp" role="group" aria-label="Total Signed"><div class="bd-pil-grp-h"><b>Total Signed</b><span>· signed in the range: the Signed Brands and Pilot Brands cards above, added up</span></div>';
+      var _sgIn=_sumOn?'in the range':'all time';
+      var _sgOnb=_onb.n?' '+_onb.n+' onboarding sign-up'+(_onb.n===1?'':'s')+' '+_sgIn+' (no live subscription yet) '+(_onb.n===1?'is':'are')+' not counted.':'';
+      h+='<div class="bd-pil-grp bd-sgn-grp" role="group" aria-label="Total Signed"><div class="bd-pil-grp-h"><b>Total Signed</b><span>· '+(_sumOn?'signed in the range':'all brands')+': the Signed Brands and Pilot Brands cards above, added up</span></div>';
       h+='<div class="bd-kpi-row r6 r5">';
       // Every card prints its calculation with the range's own numbers.
       h+=_ks('Total Signed',_sgN.toLocaleString(),_sgA+_brW+' + '+_sgP+_plW+' = '+_sgN.toLocaleString(),'Signed Brands + Pilot Brands',
-        'Signed Brands ('+_sgA+': '+(_r?'a live Recurly subscription — billing, trial, starting or paused':'live in the app')+') + Pilot Brands ('+_sgP+': deposit paid, collecting data or live), both among the brands signed in the range.'+_sgOnb,_sgSrc);
+        'Signed Brands ('+_sgA+': '+(_r?'a live Recurly subscription — billing, trial, starting or paused':'live in the app')+') + Pilot Brands ('+_sgP+': deposit paid, collecting data or live), both among '+(_sumOn?'the brands signed in the range':'all brands')+'.'+_sgOnb,_sgSrc);
       h+=_ks('Signed ARR',f$(_sgM*12),f$(_sgM)+' × 12','Signed MRR × 12','',_sgSrc);
       h+=_ks('Signed MRR',f$(_sgM),f$(_sgAm)+' active + '+f$(_sgPm)+' pilot','Current MRR + Post-Pilot MRR',
         'Current MRR of the active brands ('+f$(_sgAm)+(_r?', Recurly plan + web traffic':', app price')+') + Post-Pilot MRR of the pilots ('+f$(_sgPm)+': each pilot’s expected MRR once billing starts).'+_sgOnb,_sgSrc);
-      h+=_ks('Initiation Fees',_sgFee!=null?f$(_sgFee):'—',_sgFee!=null?'Net add-ons of '+_sgP+_plW+(_pp&&_pp.net!=null?'':' (app deposits; Recurly unavailable)'):'','Pilots signed in the range · not in Signed MRR','The same figure as the Initiation Fees pilot card above: net add-on revenue of the range’s pilot brands. Left out of Signed MRR.',_pp&&_pp.net!=null?_chips(['recurly','app'],_appLive):_chips(['app'],_appLive));
+      h+=_ks('Initiation Fees',_sgFee!=null?f$(_sgFee):'—',_sgFee!=null?'Net add-ons of '+_sgP+_plW+(_pp&&_pp.net!=null?'':' (app deposits; Recurly unavailable)'):'',(_sumOn?'Pilots signed in the range':'All pilots')+' · not in Signed MRR','The same figure as the Initiation Fees pilot card above: net add-on revenue of '+(_sumOn?'the range’s':'the')+' pilot brands. Left out of Signed MRR.',_pp&&_pp.net!=null?_chips(['recurly','app'],_appLive):_chips(['app'],_appLive));
       h+=_ks('Avg ACV',_sgN?f$(_sgM/_sgN):'—',_sgN?f$(_sgM)+' ÷ '+_sgN.toLocaleString():'','Signed MRR ÷ Total Signed','',_sgSrc);
       h+='</div></div>';
     }
@@ -4605,7 +4608,6 @@ function renderBD(){
   if(_s2&&_s2Billed&&_s2M.length&&_s2Cur){
     var _pi=_s2M.length-1;
     if(_s2Cur.post!=null){_s2.pil[_pi]=_s2Cur.postN||0;_s2.pilA[_pi]=_s2Cur.post*12;}
-    if(_s2Cur.onb){_s2.onbN[_pi]=_s2Cur.onb.n;_s2.onbA[_pi]=_s2Cur.onb.mrr*12;}
   }
   var _s2L=_s2M.map(function(m){return mN[+m.k.slice(5,7)-1]+' '+m.k.slice(2,4);});
   var _s2Tip=_s2M.map(function(m){return (m.end===_s2Today?'Today, ':'Month ending ')+_bdMDY(new Date(+m.end.slice(0,4),+m.end.slice(5,7)-1,+m.end.slice(8,10)));});
@@ -4627,7 +4629,7 @@ function renderBD(){
   h+='<div class="bd-sec-head"><span class="bd-sec-n">02</span>'
     +'<span class="bd-sec-t">All Brands and ARR</span>'
     +'<span style="margin-left:auto;display:inline-flex;gap:10px;align-items:center;flex-wrap:wrap">'+_s2Chips.replace('class="bd-chips"','class="bd-chips" style="padding-top:0"')+_s2Seg+'</span></div>'
-    +'<p class="bd-s2-desc" style="margin:-4px 0 14px;font-size:12px;line-height:1.5;color:var(--grey)">'+(_s2Billed?'Brands live in Recurly at each month-end \u2014 billing, in a trial, starting later or paused, as section 01 counts them \u2014 and their ARR (Recurly plan + web traffic when billing, else the plan\u2019s list price; ended brands at their last price), with brands in a paid pilot stacked on top at their post-pilot price, then app sign-ups waiting to activate at their expected MRR \u2014 so this month is section 01: Signed Brands + Pilot Brands + onboarding, and Future ARR. New ARR per week by the week a brand joined Recurly.'
+    +'<p class="bd-s2-desc" style="margin:-4px 0 14px;font-size:12px;line-height:1.5;color:var(--grey)">'+(_s2Billed?'Brands live in Recurly at each month-end \u2014 billing, in a trial, starting later or paused, as section 01 counts them \u2014 and their ARR (Recurly plan + web traffic when billing, else the plan\u2019s list price; ended brands at their last price), with brands in a paid pilot stacked on top at their post-pilot price \u2014 so this month is section 01: Signed Brands + Pilot Brands, and Future ARR. Onboarding sign-ups are not counted. New ARR per week by the week a brand joined Recurly.'
       :'The book signed in HubSpot as of each month-end, as the snapshot has always counted it, with pilot deals stacked on top. Valued once per brand at its Recurly MRR (pilots at their post-pilot price; HubSpot amount when neither is known). New ARR signed per week by close date.')+' From '+mN[+_s2From.slice(5,7)-1]+' '+_s2From.slice(0,4)+', the earliest month with data.</p>';
   if(!_s2){
     h+=(!_ba?_baBand('the section 02 charts'):'<div class="bd-app-band err" role="alert"><strong>Recurly unavailable.</strong> <span>Billed Active Brands is read from Recurly, which did not load'+(_ba.meta&&_ba.meta.recurly&&_ba.meta.recurly.error?' ('+_bdEsc(_ba.meta.recurly.error)+')':'')+'. Switch to Signed Brands Snapshot, or Refresh to retry.</span></div>');
@@ -4640,7 +4642,8 @@ function renderBD(){
     var _cb=_s2v(_s2.base,_s2Last),_cp=_s2v(_s2.pil,_s2Last),_lb=_s2v(_s2.base,_s2Last-1),_lp=_s2v(_s2.pil,_s2Last-1);
     var _ca=_s2v(_s2.baseA,_s2Last),_cpa=_s2v(_s2.pilA,_s2Last),_la=_s2v(_s2.baseA,_s2Last-1),_lpa=_s2v(_s2.pilA,_s2Last-1);
     // Billed mode stacks Onboarding on the ARR too, so this month = Future ARR.
-    var _hasOnb=!!_s2.onbA,_coa=_hasOnb?_s2v(_s2.onbA,_s2Last):0,_loa=_hasOnb?_s2v(_s2.onbA,_s2Last-1):0;
+    // Onboarding is no longer stacked on either chart (Alex, 2026-12-23).
+    var _hasOnb=false,_coa=_hasOnb?_s2v(_s2.onbA,_s2Last):0,_loa=_hasOnb?_s2v(_s2.onbA,_s2Last-1):0;
     // And Onboarding brands on the count (Alex, 2026-11-17), so both charts stack alike.
     var _con=_hasOnb?_s2v(_s2.onbN,_s2Last):0,_lon=_hasOnb?_s2v(_s2.onbN,_s2Last-1):0;
     // Each mini card spells out its total (Alex, 2026-11-17): base + pilot

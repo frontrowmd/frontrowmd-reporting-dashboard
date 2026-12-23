@@ -75,11 +75,11 @@ const sgn=x=>{const i=x._sec.indexOf('aria-label="Total Signed"');if(i<0)return 
   for(const m of seg.matchAll(/<div class="tlbl">([^<]+)<\/div><div class="tval">([^<]+)</g))o[m[1]]=m[2];o._seg=seg;return o;};
 let t=render();
 ck('all time: the server totals are shown untouched',[t['Signed Brands'],t['Current MRR'],t['Pilot Brands'],t['Awaiting Deposit'],t['Initiation Fees'],t['Post-Pilot MRR']],['4','$5,000','2','1','$9,800','$4,000']);
-ck('all time: Future MRR = MRR + post-pilot + onboarding',t['Future MRR'],'$9,700');
+ck('all time: Future MRR = MRR + post-pilot, onboarding left out (2026-12-23)',t['Future MRR'],'$9,000');
 ck('all time: Reset is disabled',/class="bd-sum-rs" disabled/.test(t._sec),true);
 ck('the bar offers all six presets',['MTD','Last Month','This Quarter','Last Quarter','Last 7 Days','Last 90 Days'].every(l=>t._sec.includes('>'+l+'</button>')),true);
 const goal=ctx.BD._signedArr;
-ck('all time: no Signed Brands row',sgn(t),null);
+ck('all time: the Total Signed row shows too (2026-12-23), over every brand',[sgn(t)&&sgn(t)['Total Signed'],sgn(t)&&/all brands: the Signed Brands/.test(sgn(t)._seg)],['6',true]);
 ck('all time: the Current MRR hover has no range note',/In this range:/.test(t._sec),false);
 
 ctx._bdSumFrom='2026-10-01';ctx._bdSumTo='2026-10-31';ctx._bdSumKey='lastMonth';
@@ -101,7 +101,7 @@ ck('the goal dialog keeps the all-time ARR',ctx.BD._signedArr,goal);
  ck('  it sits after the pilot row',t._sec.indexOf('aria-label="Total Signed"')>t._sec.indexOf('aria-label="Pilots"'),true);}
 {const tip=lbl=>{const m=t._sec.match(new RegExp('<div class="tile [^"]*" title="([^"]*)"><div class="tlbl">'+lbl+'<'));return m?m[1]:'';};
  ck('October: every top-row card carries the range note',['Signed Brands','Current ARR','Current MRR','Avg ACV','Future ARR','Future MRR'].map(l=>/^In this range: 3 brands billing in Recurly, 0 in a trial, starting later or paused, and 1 with no live Recurly subscription yet/.test(tip(l))),[true,true,true,true,true,true]);
- ck('  with a tail that fits the card',[/not counted here until they have one/.test(tip('Signed Brands')),/add \$0 here\./.test(tip('Avg ACV')),/onboarding sign-ups add their expected MRR/.test(tip('Future MRR'))],[true,true,true]);}
+ ck('  with a tail that fits the card',[/not counted here until they have one/.test(tip('Signed Brands')),/add \$0 here\./.test(tip('Avg ACV')),/add \$0 here\./.test(tip('Future MRR'))],[true,true,true]);}
 ck('October: the Current MRR hover splits the cohort by Recurly state',/In this range: 3 brands billing in Recurly, 0 in a trial, starting later or paused, and 1 with no live Recurly subscription yet/.test(t._sec),true);
 
 ctx._bdSumFrom='2026-11-01';ctx._bdSumTo='2026-11-30';ctx._bdSumKey='custom';
@@ -112,7 +112,7 @@ ck('November: the pilot deal is not a signed brand; one signed brand at its deal
 
 ctx._bdSumFrom='2024-01-01';ctx._bdSumTo='2026-12-31';ctx._bdSumKey='custom';
 t=render();
-ck('a range covering every signing date reproduces the brand cards',[t['Signed Brands'],t['Current MRR'],t['Future MRR']],['4','$5,000','$9,700']);
+ck('a range covering every signing date reproduces the brand cards',[t['Signed Brands'],t['Current MRR'],t['Future MRR']],['4','$5,000','$9,000']);
 ck('  and the paid pilot counts; an unpaid sign-up never signed, so it is in no range',[t['Pilot Brands'],t['Pilot Live'],t['Awaiting Deposit']],['2','1','0']);
 
 // Review fixes (2026-11-19).

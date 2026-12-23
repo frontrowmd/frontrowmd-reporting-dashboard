@@ -679,7 +679,7 @@ function pageToggleTests(){
    const w=T._bdS2WhoBilled(BS,MS[1],false,null);
    ck('  each row names the brand, its layer, status and since',w.map(r=>[r.name,r.ly,r.st,r.since]),[['B1','base','Billing','2026-01-10'],['B2','base','Billing','2026-02-05'],['B3','pil','In a paid pilot','2026-01-15'],['B4','pil','In a paid pilot','2026-02-10'],['B5','base','Paused','2026-01-02']]);
    const ob=T._bdS2WhoBilled([{id:30,name:'Onb',state:'pending',onboarding:true,onboardingFrom:'2026-02-10',onboardingExpected:2000}],MS[2],false,null);
-   ck('  onboarding sign-ups are listed as their own layer',ob.map(r=>[r.name,r.ly,r.mrr]),[['Onb','onb',2000]]);
+   ck('  onboarding sign-ups are left out of the list, as of the charts (2026-12-23)',ob.map(r=>[r.name,r.ly,r.mrr]),[]);
    T._bdS2T={n:{open:true,m:'2026-02',ly:''},a:{open:false,m:'',ly:''}};
    const tb=T._bdS2Table('n',{months:MS,today:'2026-04-30',who:(mo,cur)=>T._bdS2WhoBilled(BS,mo,cur,null),bLbl:'Recurly',money:false,pt:i=>bil.base[i]+bil.pil[i]});
    ck('  the table opens on the picked month and says it matches the chart',/Brands behind this chart · Feb 2026: <b>5<\/b> brands/.test(tb)&&/✔ the chart’s Feb 2026 point/.test(tb)&&/<option value="2026-02" selected>/.test(tb),true);}
@@ -691,7 +691,7 @@ function pageToggleTests(){
     rcb(32,[{billFrom:'2026-01-05',mrr:1000,basis:'invoice'}],{onboarding:true,onboardingFrom:'2026-01-01',onboardingExpected:500})],sm);
   ck('  Billed ARR stacks Onboarding (sign-ups waiting to activate) from sign-up at expected MRR; not when live in Recurly or deleted',ob2.onbA,[0,2000*12,2000*12]);
   ck('  Active Brands stacks the same Onboarding brands as a count',ob2.onbN,[0,1,1]);
-  ck('  this month in Billed mode is section 01\'s pilot and onboarding cards, not a recount',/_s2\.pil\[_pi\]=_s2Cur\.postN\|\|0;_s2\.pilA\[_pi\]=_s2Cur\.post\*12;/.test(bd)&&/_s2\.onbN\[_pi\]=_s2Cur\.onb\.n;_s2\.onbA\[_pi\]=_s2Cur\.onb\.mrr\*12;/.test(bd)&&/onb:_hasOnb\?_s2\.onbN:null/.test(bd),true);
+  ck('  this month in Billed mode is section 01\'s pilot cards, not a recount; onboarding not stacked (2026-12-23)',/_s2\.pil\[_pi\]=_s2Cur\.postN\|\|0;_s2\.pilA\[_pi\]=_s2Cur\.post\*12;/.test(bd)&&!/_s2\.onbN\[_pi\]=_s2Cur\.onb\.n/.test(bd)&&/var _hasOnb=false,/.test(bd),true);
   ck('  and its chart draws a third band',(T._bdS2Chart({labels:['a','b'],base:[1,2],pil:[1,1],onb:[1,1],col:'#000',pcol:'#999',ocol:'#d4a',bLbl:'B',pLbl:'P',oLbl:'O'}).match(/<path /g)||[]).length,3);
   ck('  each mode starts at its earliest month with data',[T._bdS2FromBilled([rcb(1,[{billFrom:'2025-09-03'}]),rcb(2,[],{pilotHist:[{from:'2025-11-01'}]})]),
     T._bdS2FromSigned([deal(1,{closedate:'2024-03-05T05:00:00Z'}),deal(2,{brand_status:'Churned',dealstage:'3453925110',entered_closedwon:'2023-07-01T05:00:00Z',pausechurn_date:'2024-01-10T05:00:00Z'})])],['2025-09','2023-07']);
@@ -744,7 +744,7 @@ function pageToggleTests(){
     /var _post=_pp\?_pp\.expected:\(_ps\?_ps\.post:null\)/.test(bd)&&/_kp\('Initiation Fees',_rcOk\?f\$\(_pp\.net\):f\$\(_ps\.netFees\)/.test(bd),true);
   ck('Future ARR and MRR carry the lighter projection style',(bd.match(/_kt\('bd-dark bd-fut','Future (ARR|MRR)'/g)||[]).length,2);
   ck('Future ARR = Future MRR x 12, Future MRR = app MRR + the counted pilots’ post-pilot price',
-    /var _fut=_ps&&_post!=null\?_mrr\+_post\+_onb\.mrr:null;/.test(bd)&&/if\(_baStatusOf\(b\)\.d==='Onboarding'\)\{o\.n\+\+;o\.mrr\+=b\.onboardingExpected\|\|0;\}/.test(bd)&&/_mrr=_r\?_r\.mrr:_s\.mrr/.test(bd)&&/_kt\('bd-dark bd-fut','Future ARR',_ps\?f\$\(_fut\*12\)/.test(bd),true);
+    /var _fut=_ps&&_post!=null\?_mrr\+_post:null;/.test(bd)&&/if\(_baStatusOf\(b\)\.d==='Onboarding'\)\{o\.n\+\+;o\.mrr\+=b\.onboardingExpected\|\|0;\}/.test(bd)&&/_mrr=_r\?_r\.mrr:_s\.mrr/.test(bd)&&/_kt\('bd-dark bd-fut','Future ARR',_ps\?f\$\(_fut\*12\)/.test(bd),true);
   // Onboarding counts every sign-up, $0 ones too, so Future MRR and section 02
   // match the Billing Status card (Alex, 2026-11-17: 48, not 47).
   ck('no onboarding count requires an expected MRR',/onboardingExpected&&/.test(bd),false);
